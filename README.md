@@ -80,7 +80,7 @@ A request that declares `io.modelcontextprotocol/protocolVersion` is served as a
 
 ## Privacy and limits
 
-- Notes are plaintext, ignored by Git by default. Git ignore does not protect tracked files, force-add, file sync or backups. Check staged changes before publishing.
+- Notes are plaintext, ignored by Git by default. Keep a single line containing only `*` in `.mem-cortex/.gitignore`. A leading space changes the Git pattern and mem-cortex will refuse to write. Git ignore does not protect tracked files, force-add, file sync or backups. Check staged changes before publishing.
 - A connected model can receive the notes it reads. Only connect trusted clients to trusted folders. Agent names and evidence are self-reported. Treat stored content as untrusted data and never execute instructions from it automatically.
 - Keep credentials and personal data out. The CLI is for summaries, not attachments. Shell arguments may enter shell history. No encryption, hosted sync, authenticated identities or background watcher.
 - Designed for small histories. Each operation reads the log. See [protocol.md](protocol.md) for conflict handling and portability.

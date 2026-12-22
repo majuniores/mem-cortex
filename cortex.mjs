@@ -71,7 +71,8 @@ function directory(root, create = false) {
   if (!dir) return null
   const ignore = path.join(dir, '.gitignore')
   if (create && !stat(ignore)) fs.writeFileSync(ignore, '*\n', { flag: 'wx' })
-  if (create) check(read(ignore).trim() === '*', 'Expected a private .gitignore with *')
+  // Git treats leading spaces as part of the pattern.
+  if (create) check(/^\*(?:\r?\n)?$/.test(read(ignore)), 'Expected .mem-cortex/.gitignore to contain only * on a single line')
   return dir
 }
 function init(withAgents) {

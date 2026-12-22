@@ -97,12 +97,32 @@ test('incompatible marker and malformed history fail closed', t => {
   fs.writeFileSync(path.join(a, '.mem-cortex', 'bad.json'), '{}')
   assert.equal(run(a, note('empty')).status, 1)
 })
-test('ignore rules keep notes out of ordinary git add', t => {
+test('the private ignore rule keeps handoffs and decisions out of git add', t => {
   const a = project(t)
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: a }).status, 0)
   ok(a, 'init')
-  const { saved } = ok(a, ...note('empty'))
-  assert.equal(spawnSync('git', ['check-ignore', '.mem-cortex/' + saved + '.json'], { cwd: a }).status, 0)
+  ok(a, ...note('empty'))
+  const ignore = path.join(a, '.mem-cortex', '.gitignore')
+  for (const rule of ['*\n', '*\r\n', '*']) {
+    fs.writeFileSync(ignore, rule)
+    ok(a, ...choice('database', 'Use MySQL'))
+    const add = spawnSync('git', ['add', '--dry-run', '.'], { cwd: a, encoding: 'utf8' })
+    assert.equal(add.status, 0, add.stderr)
+    assert.match(add.stdout, /CORTEX\.md/)
+    assert.doesNotMatch(add.stdout, /\.mem-cortex/)
+  }
+})
+test('an indented wildcard stops initialization and writes without changing local files', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const dir = path.join(a, '.mem-cortex')
+  const ignore = path.join(dir, '.gitignore')
+  fs.writeFileSync(ignore, ' *\n')
+  fails(a, /\.gitignore/, 'init')
+  fails(a, /\.gitignore/, ...note('empty'))
+  fails(a, /\.gitignore/, ...choice('database', 'Use MySQL'))
+  assert.deepEqual(fs.readdirSync(dir), ['.gitignore'])
+  assert.equal(fs.readFileSync(ignore, 'utf8'), ' *\n')
 })
 test('refuses a linked memory directory', t => {
   const a = project(t), b = project(t)
