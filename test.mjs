@@ -346,7 +346,7 @@ test('modern requests must declare a supported revision and their capabilities',
   assert.deepEqual(byId[2].error, { code: -32022, message: 'Unsupported protocol version',
     data: { supported: [revision], requested: '2025-06-18' } })
   // ping is not part of this revision; older clients keep it.
-  assert.ok(byId[3].error || byId[3].result)
+  assert.equal(byId[3].error?.code, -32601)
   assert.equal(byId[4].error.code, -32602)
   // Without the envelope a request is an older one and needs the handshake.
   assert.equal(byId[5].error.code, -32002)
@@ -381,4 +381,30 @@ test('a handoff from an older client that creates a conflict asks for a decision
   const resumed = payload(wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
     tool(2, 'cortex_resume', {})]).replies[1])
   assert.equal(resumed.tips.length, 1)
+})
+
+test('an older client gets execution errors without fields from the newer revision', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const [, , res] = mcp(a, false, [['cortex_search', { query: ' ' }]])
+  assert.deepEqual(Object.keys(res.result).sort(), ['content', 'isError'])
+})
+test('MCP decisions refuse a project whose history is invalid', t => {
+  const a = project(t)
+  ok(a, 'init')
+  fs.writeFileSync(path.join(a, '.mem-cortex', 'bad.json'), '{}')
+  const [, , res] = mcp(a, false, [['cortex_decisions', {}]])
+  assert.equal(res.result.isError, true)
+})
+test('an older client is warned on stderr when approved decisions contradict each other', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const id = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved')).saved
+  const dir = path.join(a, '.mem-cortex', 'decisions')
+  const other = { ...JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8')), id: randomUUID(), decision: 'Use SQLite' }
+  fs.writeFileSync(path.join(dir, other.id + '.json'), JSON.stringify(other))
+  const call = base => ({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'cortex_handoff',
+    arguments: { base, agent: 'one', goal: 'g', done: 'd', next: 'n' } } })
+  const { stderr } = wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, call('empty')], { write: true })
+  assert.match(stderr, /decisions conflict on 1 topic/)
 })
