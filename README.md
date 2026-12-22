@@ -95,6 +95,19 @@ On a second device, run `init` in the project and `import` the file once. After 
 
 If something looks wrong, `mem-cortex doctor` explains it without changing anything. If records disappear, `resume` reports it, because an older decision may look current again. That includes the whole folder, which `git clean -fdx` deletes, and an old copy of it put back. `import` or `sync` brings them back and also repairs a damaged record. A record whose text changed after it was saved is reported too. `mem-cortex trust --preview` shows what you would accept, which is everything in a memory nobody reviewed here, `mem-cortex trust` accepts it all, and `mem-cortex trust ID` accepts one record. If a record in the middle of a history is gone for good, `trust` puts a stand-in in its place, and what that record had replaced shows up as a conflict for you to settle. While decisions are missing, nothing can be approved or revoked. `init --refresh` updates an older `CORTEX.md` and keeps the previous ones in `.mem-cortex`.
 
+### Reviewing a memory after a move or upgrade
+
+Keep a private backup before moving or restoring a project. At a new path, an older location record may lack the disk or folder number needed to recognize a move. Treat the folder as a copy until reviewed. Check the project and organization separately, then restore only the intended links with `link`. Never delete the only copy of a history.
+
+```sh
+mem-cortex trust --preview
+mem-cortex trust --confirm REVISION
+```
+
+Read the preview first. Replace `REVISION` with its `revision` value. The device saves only a fingerprint of the preview under `MEM_CORTEX_HOME/previews`. If the records or the proposed acceptance change, preview again. Plain `trust` checks the latest preview at this path when one exists and accepts everything when there is no preview. Use the explicit revision if other sessions can preview the same project. To accept selected records, use `trust ID,ID --confirm REVISION`.
+
+If older topic comparison grouped decisions now considered distinct, `resume` lists their IDs for review. Check them with `decisions`. Confirm only the IDs you have reviewed. Before approving or replacing a changed decision, restore or explicitly review it. Revocation remains possible with a warning. The alteration still blocks export.
+
 ## MCP
 
 `bootstrap` prints the configuration. The server is `node /absolute/path/to/cortex.mjs mcp /absolute/path/to/project`, one per trusted project.
