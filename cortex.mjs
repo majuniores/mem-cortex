@@ -3,12 +3,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bootstrap } from './lib/bootstrap.mjs'
+import { fit } from './lib/budget.mjs'
 import { exportTo, importFrom, sync } from './lib/bundle.mjs'
+import { importChats } from './lib/chats.mjs'
 import { doctor } from './lib/doctor.mjs'
 import { link, readLinks, unlink } from './lib/links.mjs'
 import { serve } from './lib/mcp.mjs'
-import { activity, decide, decisions, load, save, search } from './lib/memory.mjs'
+import { activity, approve, decide, decisions, load, revoke, save, search } from './lib/memory.mjs'
+import { openPanel } from './lib/panel.mjs'
 import { checkMarker, directory, discover, init, openScope, projectId } from './lib/project.mjs'
+import { searchMeaning } from './lib/semantic.mjs'
 import { check } from './lib/store.mjs'
 import { addTask, listTasks, updateTask } from './lib/tasks.mjs'
 
@@ -23,14 +27,22 @@ const commands = {
     const root = discover()
     return { found: Boolean(root), root, project: root && projectId(root) }
   } },
-  resume: { usage: 'resume', run: (root, _, rest) => only(rest, []) && load(root).state },
+  resume: { usage: 'resume [--budget TOKENS]', run: (root, _, rest) => fit(load(root).state, only(rest, ['budget']).budget) },
   handoff: { usage: 'handoff --base <base from resume> --agent NAME --goal TEXT --done TEXT --next TEXT [--evidence TEXT] [--decisions TEXT] [--blockers TEXT] [--artifacts TEXT]',
     run: (root, _, rest) => save(root, rest) },
   decide: { usage: 'decide --agent NAME --topic TEXT --decision TEXT --source TEXT [--reason TEXT] [--status proposed|approved|revoked] [--supersedes ID,ID]',
     run: (root, _, rest) => decide(root, rest) },
+  approve: { usage: 'approve PROPOSAL_ID --agent NAME --source TEXT [--replaces ID,ID]', words: 1,
+    run: (root, [id], rest) => approve(root, id, only(rest, ['agent', 'source', 'replaces'])) },
+  revoke: { usage: 'revoke DECISION_ID --agent NAME --source TEXT [--reason TEXT]', words: 1,
+    run: (root, [id], rest) => revoke(root, id, only(rest, ['agent', 'source', 'reason'])) },
   decisions: { usage: 'decisions', run: (root, _, rest) => only(rest, []) && decisions(root) },
   activity: { usage: 'activity [--since 7d|36h|YYYY-MM-DD] [--agent NAME]', run: (root, _, rest) => activity(root, rest) },
-  search: { usage: 'search TERM...', words: [1, Infinity], run: (root, words, rest) => only(rest, []) && search(root, words.join(' ')) },
+  search: { usage: 'search TERM... [--semantic]', words: [1, Infinity], flags: ['semantic'], async run(root, words, rest) {
+    const query = words.join(' ')
+    const { semantic } = only(rest, ['semantic'])
+    return { ...search(root, query), ...(semantic ? { semantic: await searchMeaning(root, query) } : {}) }
+  } },
   tasks: { usage: 'tasks [--all]', flags: ['all'], run: (root, _, rest) => listTasks(root, only(rest, ['all'])) },
   task: { usage: 'task add --agent NAME --title TEXT [--assignee NAME] [--files A,B] [--depends ID,ID] [--note TEXT] | task claim|done|release|cancel ID --agent NAME [--take-over] [--files A,B] [--note TEXT]',
     words: [1, 2], flags: ['take-over'], run(root, [action, task], { 'take-over': takeOver, ...rest }) {
@@ -45,6 +57,9 @@ const commands = {
     if (!result.ok) process.exitCode = 1
     return result
   } },
+  'import-chats': { usage: 'import-chats conversations.json --match WORDS | --all', words: 1, flags: ['all'],
+    run: (root, [file], rest) => importChats(root, file, only(rest, ['match', 'all'])) },
+  panel: { usage: 'panel [--port NUMBER]', run: (root, _, rest) => openPanel(root, only(rest, ['port'])) },
   export: { usage: 'export FILE [--plain]', words: 1, flags: ['plain'], run: (root, [file], rest) => exportTo(root, file, only(rest, ['plain'])) },
   import: { usage: 'import FILE [--any-project]', words: 1, flags: ['any-project'],
     run: (root, [file], rest) => importFrom(root, file, { anyProject: only(rest, ['any-project'])['any-project'] }) },
