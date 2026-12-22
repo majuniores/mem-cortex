@@ -19,6 +19,7 @@
     "protocol.md",
     "handoff.schema.json",
     "decision.schema.json",
+    "task.schema.json",
     "README.pt-BR.md"
   ]
 }

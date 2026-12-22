@@ -17,7 +17,8 @@ header > div { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: cent
 h1 { font-size: 1.25rem; margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: 1.05rem; margin: 0 0 12px; }
 form { display: flex; gap: 8px; }
-#search { margin-left: auto; flex: 0 1 380px; }
+#search { margin-left: auto; flex: 0 1 380px; min-width: 0; max-width: 100%; }
+li > button { margin-top: 8px; }
 input, button, select { font: inherit; color: inherit; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 12px; }
 input { flex: 1; min-width: 0; }
 button { cursor: pointer; white-space: nowrap; }

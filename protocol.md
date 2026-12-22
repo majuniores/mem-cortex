@@ -4,7 +4,7 @@ Status: experimental. Independent implementations can use ordinary UTF-8 files. 
 
 ## Discovery
 
-Start in the authorized working directory. At each level look for a regular file named `CORTEX.md` with the exact first line `<!-- mem-cortex/v1 -->`. Stop at the nearest marker, the first Git root (directory or file named .git), the authorized workspace boundary or the filesystem root. Check the marker before stopping at that level. Reject unrecognized markers. Never initialize implicitly. In non-Git workspaces initialize at the intended root first or use MCP with a fixed root. The CLI can walk to filesystem root outside Git.
+Start in the authorized working directory. At each level look for a regular file named `CORTEX.md` with the exact first line `<!-- mem-cortex/v1 -->`. Stop at the nearest marker, the first Git root (directory or file named .git), the authorized workspace boundary or the filesystem root. Check the marker before stopping at that level. Reject unrecognized markers. Never initialize implicitly. A second line `<!-- project: UUID -->` identifies the project across devices. It is random and optional. In non-Git workspaces initialize at the intended root first or use MCP with a fixed root. The CLI can walk to filesystem root outside Git.
 
 ## Data
 
@@ -35,6 +35,10 @@ A regular directory named `.mem-cortex` holds a local .gitignore containing a si
 - Writers on one machine hold `.mem-cortex/.lock` between the base check and the write, created exclusively and removed afterwards. A lock older than 30 seconds belongs to a crashed writer and may be removed. Writers on different machines can still create siblings. Preserve both and resolve with a subsequent snapshot. There is no automatic conflict resolution.
 - Search across summaries, including old records. A record matches when it contains every whitespace-separated term, ignoring case and diacritics. The CLI returns at most ten matches of each kind sorted by timestamp, each labeled current or historical, with a total that counts every kind.
 
+## Versions and extensions
+
+Readers of v1 look only at `.json` files directly inside `.mem-cortex`. Everything added later lives in subfolders, so an older reader still finds the snapshots: `decisions`, `tasks`, `sessions` (imported conversations), `config` (links) and `cache` (rebuildable). An older writer does not know that decisions are part of the base and will not detect a stale decision.
+
 ## Decisions
 
 Snapshots describe a moment, so a choice disappears from the tips once a later snapshot omits it. Lasting choices go in an optional ledger, `.mem-cortex/decisions`, a regular directory with one immutable file per decision named ID.json. Size, ID, time and link rules are the same as for snapshots. Each file must conform to [the decision schema](decision.schema.json). Readers that only know snapshots ignore this directory.
@@ -61,6 +65,30 @@ Snapshots describe a moment, so a choice disappears from the tips once a later s
 - Contradictions across different topics are not detected. The ledger takes precedence over the free-text decisions field of a snapshot.
 - Approval is self-reported, like agent names. Mark a decision approved only after the user confirms it. The bundled MCP server can only propose.
 
+## Tasks
+
+`.mem-cortex/tasks` holds one immutable file per change to a task, conforming to [the task schema](task.schema.json). The first record of a task has `task` equal to its own `id` and an empty supersedes. Each later record repeats the full task, keeps `task` and `depends`, and supersedes the previous record.
+
+- The record that none supersedes is the current one. Several current records mean the task changed on two devices: report a conflict, and settle it with an open or cancelled record that supersedes them all.
+- Status is open, claimed, done or cancelled. The agent of a claimed record holds the task. Another agent must not claim, finish or release it unless the user decides so. Only the holder can finish it. Done and cancelled are final.
+- assignee reserves a task for one agent. A task cannot be claimed until every task in depends is done. A cancelled dependency keeps blocking until the user cancels or replaces the waiting task.
+- files is a comma-separated list of project paths, a folder covering what is inside it. Warn when a claim overlaps files of a task held by another agent.
+- Tasks do not change the base. A conflict in tasks counts for the main status.
+
+## Shared memories
+
+A global memory and one per organization use the same marker and folders as a project. The reference implementation keeps them in `~/.cortex/global` and `~/.cortex/orgs/NAME`, or under `MEM_CORTEX_HOME`. Preferences, processes and other lasting facts are recorded there as decisions.
+
+- A project reads a shared memory only after the user links it. `config/links.json` holds `{"version": 1, "links": [{"scope": "global", "topics": ["language"]}, {"scope": "org:acme"}]}`. Without topics, every decision in force is visible. Handoffs, tasks, proposals and conversations of a shared memory are never visible.
+- At most one organization per project, so that two clients never mix.
+- On the same topic the project wins over the organization, and the organization over global.
+- Inherited decisions are part of the base. A linked memory missing on this device is reported and skipped. An unreadable one stops the project.
+
 ## Moving between devices
 
-For a one-off handoff, share only a reviewed summary through an authorized channel. To preserve lineage, run init at the destination, verify it is the same project, and privately copy the reviewed JSON records including all ancestors, and the decisions folder with everything its records supersede, into its .mem-cortex folder. Never overwrite differing content under the same ID. Resume and inspect any conflicts. No project identity check, transport or automatic sync is built in. Never commit real notes to a public repository.
+A bundle is a JSON file with `format` "mem-cortex-bundle", `version` 1, `project` and `records` (handoffs, decisions, tasks). Encrypted bundles hold salt, iv, tag and data in base64: AES-256-GCM, with a key from scrypt (N 65536, r 8, p 1). Imported conversations and links are not included.
+
+- Refuse a bundle from another project unless the user insists. A project without records may adopt the identity of the bundle.
+- Validate everything before writing. Refuse a record that differs from the local one with the same ID. Write linked records before the ones that refer to them.
+
+Without a bundle, the original procedure still works. For a one-off handoff, share only a reviewed summary through an authorized channel. To preserve lineage, run init at the destination, verify it is the same project, and privately copy the reviewed JSON records including all ancestors, and the decisions folder with everything its records supersede, into its .mem-cortex folder. Never overwrite differing content under the same ID. Resume and inspect any conflicts. There is no transport or background sync. Never commit real notes to a public repository.
