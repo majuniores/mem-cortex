@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { execFile, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { choice, cli, fails, note, ok, run, temporary as project } from './helpers.mjs'
+import { lineage } from '../lib/store.mjs'
 
 const pkg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'))
 const revision = '2026-07-28'
@@ -481,17 +482,13 @@ test('a lock left by a crashed writer does not block the project forever', t => 
   ok(a, ...note('empty'))
   assert.equal(fs.existsSync(lock), false)
 })
-test('a very long history still loads', t => {
-  const a = project(t)
-  ok(a, 'init')
-  let parents = []
-  for (let i = 0; i < 12000; i++) {
-    const id = randomUUID()
-    fs.writeFileSync(path.join(a, '.mem-cortex', id + '.json'), JSON.stringify({ version: 1, id, parents,
-      time: new Date(1.7e12 + i).toISOString(), agent: 'a', goal: 'g', done: 'd', next: 'n' }))
-    parents = [id]
-  }
-  assert.equal(ok(a, 'resume').base, parents[0])
+test('a very long history does not exhaust the stack', () => {
+  const chain = new Map(Array.from({ length: 100000 }, (_, i) => [i, { parents: i ? [i - 1] : [] }]).reverse())
+  const { used, order } = lineage(chain, 'parents')
+  assert.equal(used.size, 99999)
+  assert.deepEqual([order[0], order.at(-1)], [0, 99999])
+  chain.get(0).parents = [99999]
+  assert.throws(() => lineage(chain, 'parents'), /Cycle/)
 })
 test('obvious credentials are refused without echoing them', t => {
   const a = project(t)

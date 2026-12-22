@@ -147,9 +147,9 @@ test('an encrypted export restores the full history on another device', t => {
   ok(a, ...note(ok(a, 'resume').base, 'two'))
   withKey(a, ['export', out])
   assert.ok(!fs.readFileSync(out, 'utf8').includes('MySQL'))
-  assert.deepEqual(withKey(b, ['import', out]).added, { handoffs: 2, decisions: 2 })
+  assert.deepEqual(withKey(b, ['import', out]).added, { handoffs: 2, decisions: 2, tasks: 0 })
   assert.deepEqual(ok(b, 'resume'), ok(a, 'resume'))
-  assert.deepEqual(withKey(b, ['import', out]).added, { handoffs: 0, decisions: 0 })
+  assert.deepEqual(withKey(b, ['import', out]).added, { handoffs: 0, decisions: 0, tasks: 0 })
   assert.match(run(b, ['import', out], undefined, { MEM_CORTEX_PASSPHRASE: 'the wrong passphrase' }).stderr, /passphrase/)
 })
 test('exporting without encryption must be explicit and never overwrites', t => {

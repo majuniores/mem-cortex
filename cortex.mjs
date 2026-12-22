@@ -10,6 +10,7 @@ import { serve } from './lib/mcp.mjs'
 import { activity, decide, decisions, load, save, search } from './lib/memory.mjs'
 import { checkMarker, directory, discover, init, openScope, projectId } from './lib/project.mjs'
 import { check } from './lib/store.mjs'
+import { addTask, listTasks, updateTask } from './lib/tasks.mjs'
 
 // Each command lists its usage, how many plain words it takes and its switches.
 // Everything else on the line must be --field value.
@@ -29,7 +30,13 @@ const commands = {
     run: (root, _, rest) => decide(root, rest) },
   decisions: { usage: 'decisions', run: (root, _, rest) => only(rest, []) && decisions(root) },
   activity: { usage: 'activity [--since 7d|36h|YYYY-MM-DD] [--agent NAME]', run: (root, _, rest) => activity(root, rest) },
-  search: { usage: 'search TERM...', words: Infinity, run: (root, words, rest) => only(rest, []) && search(root, words.join(' ')) },
+  search: { usage: 'search TERM...', words: [1, Infinity], run: (root, words, rest) => only(rest, []) && search(root, words.join(' ')) },
+  tasks: { usage: 'tasks [--all]', flags: ['all'], run: (root, _, rest) => listTasks(root, only(rest, ['all'])) },
+  task: { usage: 'task add --agent NAME --title TEXT [--assignee NAME] [--files A,B] [--depends ID,ID] [--note TEXT] | task claim|done|release|cancel ID --agent NAME [--take-over] [--files A,B] [--note TEXT]',
+    words: [1, 2], flags: ['take-over'], run(root, [action, task], { 'take-over': takeOver, ...rest }) {
+      if (action === 'add') return check(!task && !takeOver, 'Use mem-cortex ' + commands.task.usage) ?? addTask(root, rest)
+      return updateTask(root, { ...rest, task, action, takeOver })
+    } },
   link: { usage: 'link global|org:NAME [--topics A,B]', words: 1, run: (root, [scope], rest) => link(root, scope, only(rest, ['topics'])) },
   unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
   links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(directory(root)) } },
@@ -66,8 +73,8 @@ function parse(command, args) {
       options[key] = rest.shift()
     }
   }
-  const expected = command.words ?? 0
-  check(expected === Infinity ? words.length : words.length === expected, 'Use mem-cortex ' + command.usage)
+  const [least, most = least] = [command.words ?? 0].flat()
+  check(words.length >= least && words.length <= most, 'Use mem-cortex ' + command.usage)
   return { words, options }
 }
 function main([name, ...args]) {
