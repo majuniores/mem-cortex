@@ -66,11 +66,11 @@ li form input { flex: 1 1 220px; }
 <script nonce="NONCE">
 const pt = { search: 'Buscar', problems: 'Precisa da sua atenção', results: 'Resultados da busca', close: 'Fechar resultados', proposals: 'Aguardando sua aprovação',
   now: 'Situação atual', inforce: 'Decisões vigentes', tasks: 'Tarefas abertas', past: 'Decisões encerradas', timeline: 'Atividade no último ano', goal: 'Objetivo',
-  done: 'Feito', next: 'Próximo passo', blockers: 'Impedimentos', evidence: 'Evidências', none: 'Nada por aqui.', approve: 'Aprovar', reject: 'Recusar', revoke: 'Revogar',
+  done: 'Feito', next: 'Próximo passo', blockers: 'Impedimentos', evidence: 'Evidências', none: 'Nada por aqui.', approve: 'Aprovar', reject: 'Recusar', keep: 'Manter', revoke: 'Revogar',
   why: 'De onde vem sua decisão? Ex.: reunião de hoje', replace: 'Aprovar e substituir a vigente', all: 'Todos os agentes', source: 'Origem', handoff: 'Entrega', decision: 'Decisão',
   task: 'Tarefa', session: 'Conversa', open: 'aberta', claimed: 'em andamento', cancelled: 'cancelada', conflict: 'conflito', ready: 'pronto', empty: 'vazio',
   in_force: 'vigente', proposed: 'proposta', approved: 'aprovada', superseded: 'substituída', revoked: 'revogada', blocked: 'Aguarda outra tarefa', found: 'encontrados', saved: 'Decisão registrada.', status: 'Status', shared: 'de' }
-const en = { goal: 'Goal', done: 'Done', next: 'Next step', blockers: 'Blockers', evidence: 'Evidence', none: 'Nothing here.', approve: 'Approve', reject: 'Decline', revoke: 'Revoke',
+const en = { goal: 'Goal', done: 'Done', next: 'Next step', blockers: 'Blockers', evidence: 'Evidence', none: 'Nothing here.', approve: 'Approve', reject: 'Decline', keep: 'Keep', revoke: 'Revoke',
   why: 'Where does your decision come from? E.g. today’s call', replace: 'Approve and replace the current one', all: 'All agents', source: 'Source', handoff: 'Handoff', decision: 'Decision',
   task: 'Task', session: 'Conversation', claimed: 'in progress', in_force: 'in force', blocked: 'Waiting for another task', found: 'found', saved: 'Decision recorded.', status: 'Status', shared: 'from' }
 const portuguese = navigator.language.toLowerCase().startsWith('pt')
@@ -151,7 +151,8 @@ async function refresh() {
     return decision(record, null, settle(record.id, [rivals ? ['replace', '/api/approve', { replaces: rivals }] : ['approve', '/api/approve'], ['reject', '/api/revoke']]))
   })))
   fill('#now', list(state.tips.map(tip => el('li', {}, ...['goal', 'done', 'next', 'blockers', 'evidence'].map(k => field(k, tip[k])), meta(tip.agent, when(tip.time))))))
-  fill('#inforce', list([...inForce.map(r => decision(r, null, revealing(r))), ...state.inherited.flatMap(s => s.in_force.map(r => decision(r, null, null, s.scope)))]))
+  const disputed = state.decisions.conflicts.filter(ids => ids.length === 1).flat()
+  fill('#inforce', list([...inForce.map(r => decision(r, null, disputed.includes(r.id) ? settle(r.id, [['keep', '/api/approve'], ['revoke', '/api/revoke']]) : revealing(r))), ...state.inherited.flatMap(s => s.in_force.map(r => decision(r, null, null, s.scope)))]))
   fill('#tasks', list(tasks.filter(x => ['open', 'claimed', 'conflict'].includes(x.status)).map(x => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t(x.status)), x.title),
     meta(x.assignee ?? x.agent, x.files?.join(', '), x.blocked_by && t('blocked'), when(x.updated))))))
   const past = ledger.filter(d => ['superseded', 'revoked'].includes(d.state) && d.record.status !== 'proposed')

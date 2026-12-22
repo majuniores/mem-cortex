@@ -76,7 +76,7 @@ mem-cortex decide --scope global --agent owner --topic language --decision "Repl
 mem-cortex link global --topics language
 ```
 
-`global` holds your preferences. `org:NAME` holds the processes of one organization. A project sees nothing from them until you link it, can be limited to some topics, and belongs to one organization at most. The project's own decisions win over inherited ones. Links are kept outside the project and follow its path, so link again after moving the folder.
+`global` holds your preferences. `org:NAME` holds the processes of one organization. A project sees nothing from them until you link it, can be limited to some topics, and belongs to one organization at most. The project's own decisions win over inherited ones. Links are kept in your home folder, so files from a downloaded repository cannot open these memories.
 
 ## Other devices and backups
 
@@ -91,7 +91,7 @@ In PowerShell, the first line is `$env:MEM_CORTEX_PASSPHRASE = "a long passphras
 
 `sync` merges with the file in a folder you already share, such as a clone of a private Git repository, and stores the union there. You commit or copy that folder yourself. Files are encrypted with your passphrase, which cannot be recovered. `--plain` writes them unencrypted, and then anyone who can change the folder can change your decisions. Imported conversations and links stay on each device.
 
-On a second device, run `init` in the project and `import` the file once. After that, `sync` recognizes both. If that device already has records of its own, add `--any-project` to the import. Avoid syncing two devices at the same moment through a cloud folder, or run `sync` once more on each.
+On a second device, run `init` in the project and `import` the file once. After that, `sync` recognizes both. If that device already has records of its own, add `--any-project` to the import, and `sync` keeps both together from then on. Avoid syncing two devices at the same moment through a cloud folder, or run `sync` once more on each.
 
 If something looks wrong, `mem-cortex doctor` explains it without changing anything. `init --refresh` updates an older `CORTEX.md` and keeps the previous one in `.mem-cortex`.
 

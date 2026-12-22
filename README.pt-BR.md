@@ -76,7 +76,7 @@ mem-cortex decide --scope global --agent dono --topic idioma --decision "Respond
 mem-cortex link global --topics idioma
 ```
 
-`global` guarda suas preferências. `org:NOME` guarda os processos de uma organização. O projeto não vê nada deles até você criar a ligação, que pode ser limitada a alguns temas, e pertence a no máximo uma organização. As decisões do próprio projeto prevalecem sobre as herdadas. As ligações ficam fora do projeto e seguem o caminho dele, então refaça a ligação se mover a pasta.
+`global` guarda suas preferências. `org:NOME` guarda os processos de uma organização. O projeto não vê nada deles até você criar a ligação, que pode ser limitada a alguns temas, e pertence a no máximo uma organização. As decisões do próprio projeto prevalecem sobre as herdadas. As ligações ficam na sua pasta de usuário, para que os arquivos de um repositório baixado não possam abrir essas memórias.
 
 ## Outros computadores e backups
 
@@ -91,7 +91,7 @@ No PowerShell, a primeira linha é `$env:MEM_CORTEX_PASSPHRASE = "uma frase long
 
 O `sync` une os registros com o arquivo de uma pasta que você já compartilha, como o clone de um repositório Git privado, e grava ali o resultado. O commit ou a cópia da pasta fica por sua conta. Os arquivos são criptografados com a sua frase, que não pode ser recuperada. `--plain` grava sem criptografia, e então quem puder alterar a pasta pode alterar suas decisões. Conversas importadas e ligações ficam em cada computador.
 
-Em um segundo computador, execute `init` no projeto e `import` do arquivo uma vez. Depois disso, o `sync` reconhece os dois. Se esse computador já tiver registros próprios, acrescente `--any-project` ao import. Evite sincronizar dois computadores no mesmo instante por uma pasta na nuvem, ou execute `sync` mais uma vez em cada um.
+Em um segundo computador, execute `init` no projeto e `import` do arquivo uma vez. Depois disso, o `sync` reconhece os dois. Se esse computador já tiver registros próprios, acrescente `--any-project` ao import, e o `sync` passa a manter os dois juntos. Evite sincronizar dois computadores no mesmo instante por uma pasta na nuvem, ou execute `sync` mais uma vez em cada um.
 
 Se algo parecer errado, `mem-cortex doctor` explica sem alterar nada. `init --refresh` atualiza um `CORTEX.md` antigo e guarda o anterior em `.mem-cortex`.
 
