@@ -68,8 +68,8 @@ const commands = {
     run: (root, [file], rest) => importChats(root, file, only(rest, ['match', 'ids', 'all', 'preview'])) },
   panel: { usage: 'panel [--port NUMBER]', run: (root, _, rest) => openPanel(root, only(rest, ['port'])) },
   export: { usage: 'export FILE [--plain]', words: 1, flags: ['plain'], run: (root, [file], rest) => exportTo(root, file, only(rest, ['plain'])) },
-  import: { usage: 'import FILE [--any-project]', words: 1, flags: ['any-project'],
-    run: (root, [file], rest) => importFrom(root, file, { anyProject: only(rest, ['any-project'])['any-project'] }) },
+  import: { usage: 'import FILE [--any-project] [--allow-credentials]', words: 1, flags: ['any-project', 'allow-credentials'],
+    run: (root, [file], rest) => importFrom(root, file, { anyProject: only(rest, ['any-project', 'allow-credentials'])['any-project'], allowCredentials: rest['allow-credentials'] }) },
   sync: { usage: 'sync FOLDER [--plain]', words: 1, flags: ['plain'], run: (root, [folder], rest) => sync(root, folder, only(rest, ['plain'])) }
 }
 const usage = [...Object.values(commands).map(c => 'mem-cortex ' + c.usage), 'mem-cortex mcp /absolute/project/path [--write]',

@@ -160,8 +160,12 @@ async function refresh() {
     return decision(record, null, settle(record.id, [rivals ? ['replace', '/api/approve', { replaces: rivals }] : ['approve', '/api/approve'], ['reject', '/api/revoke']]))
   })))
   fill('#now', list(state.tips.map(tip => el('li', {}, ...['goal', 'done', 'next', 'blockers', 'evidence'].map(k => field(k, tip[k])), changedSince(state, tip.id), meta(tip.agent, when(tip.time))))))
-  const disputed = state.decisions.conflicts.filter(ids => ids.length === 1).flat()
-  fill('#inforce', list([...inForce.map(r => decision(r, null, disputed.includes(r.id) ? settle(r.id, [['keep', '/api/approve'], ['revoke', '/api/revoke']]) : revealing(r))), ...state.inherited.flatMap(s => s.in_force.map(r => decision(r, null, null, s.scope)))]))
+  const inConflict = id => state.decisions.conflicts.find(ids => ids.includes(id))
+  const keeping = id => {
+    const others = inConflict(id).filter(other => other !== id && inForce.some(r => r.id === other))
+    return settle(id, [['keep', '/api/approve', others.length ? { replaces: others.join(',') } : {}], ['revoke', '/api/revoke']])
+  }
+  fill('#inforce', list([...inForce.map(r => decision(r, null, inConflict(r.id) ? keeping(r.id) : revealing(r), null, inConflict(r.id))), ...state.inherited.flatMap(s => s.in_force.map(r => decision(r, null, null, s.scope)))]))
   fill('#tasks', list(tasks.filter(x => ['open', 'claimed', 'conflict'].includes(x.status)).map(x => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t(x.status)), x.title),
     meta(x.assignee ?? x.agent, x.files?.join(', '), x.blocked_by && t('blocked'), when(x.updated))))))
   const past = ledger.filter(d => ['superseded', 'revoked'].includes(d.state) && d.record.status !== 'proposed')

@@ -91,7 +91,7 @@ test('projects in folders of the same name get different server names', t => {
 })
 test('resume says which project answers', t => {
   const a = started(t)
-  assert.deepEqual(tools(a, [['cortex_resume']])[0].project, { name: path.basename(a), id: ok(a, 'discover').project })
+  assert.deepEqual(tools(a, [['cortex_resume']])[0].project, { name: path.basename(a), id: ok(a, 'discover').project, path: a })
 })
 test('an empty scope is refused instead of writing to the project', t => {
   const a = started(t)
@@ -350,7 +350,10 @@ test('an import says when a record looks like it holds a credential', t => {
   const a = started(t), b = started(t), id = approved(a, 'db', 'PLACEHOLDER')
   const target = cortex(a, 'decisions', id + '.json')
   fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replace('PLACEHOLDER', 'postgres://demo:madeup@db.invalid'))
-  const result = ok(b, 'import', bundleOf(t, a))
+  const source = bundleOf(t, a)
+  fails(b, /--allow-credentials/, 'import', source)
+  assert.equal(ok(b, 'resume').status, 'empty')
+  const result = ok(b, 'import', source, '--allow-credentials')
   assert.deepEqual(result.credentials, [id])
   assert.ok(!JSON.stringify(result).includes('madeup'))
 })

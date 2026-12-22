@@ -1,7 +1,9 @@
 // Regressions for the 17 ways an independent review broke 0.6.0.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { findSecret } from '../lib/secrets.mjs'
@@ -258,4 +260,78 @@ test('sync points out a conflicting copy made by a cloud folder', t => {
   const { synced } = ok(a, 'sync', shared, '--plain')
   fs.copyFileSync(synced, synced.replace('.cortex', ' (conflict).cortex'))
   assert.match(ok(a, 'sync', shared, '--plain').notice, /conflicting copies/)
+})
+
+// Found by the other reviewers of 0.6.0
+test('a decision whose topic holds a credential can still be retired', t => {
+  const topic = 'API key password=Secret1234'
+  for (const action of ['revoke', 'approve']) {
+    const a = started(t), project = ok(a, 'discover').project, status = action === 'revoke' ? 'approved' : 'proposed'
+    const bad = forged(topic, [], status)
+    ok(a, 'import', bundle(t, project, [bad]), '--allow-credentials')
+    ok(a, action, bad.id, ...by)
+    const { status: now, decisions } = ok(a, 'resume')
+    assert.equal(now, action === 'revoke' ? 'empty' : 'ready')
+    assert.ok(!JSON.stringify(decisions).includes('Secret1234'))
+  }
+})
+test('organizations and the global memory do not link to organizations', t => {
+  const [one, two] = [org('one'), org('two')]
+  ok(home, 'init', '--scope', 'global')
+  fails(home, /never mix/, 'link', two, '--scope', one)
+  fails(home, /never mix/, 'link', two, '--scope', 'global')
+  ok(home, 'link', 'global', '--scope', one)
+})
+test('settling a task that changed on two devices keeps the work of both', t => {
+  const a = started(t), out = temporary(t)
+  const id = ok(a, 'task', 'add', '--agent', 'lead', '--title', 'Auth').task
+  ok(a, 'export', path.join(out, '1'), '--plain')
+  const b = started(t)
+  ok(b, 'import', path.join(out, '1'))
+  ok(a, 'task', 'claim', id, '--agent', 'devA', '--files', 'login.js', '--note', 'Login works')
+  ok(b, 'task', 'claim', id, '--agent', 'devB', '--files', 'oauth.js', '--note', 'OAuth works')
+  ok(b, 'export', path.join(out, '2'), '--plain')
+  ok(a, 'import', path.join(out, '2'))
+  ok(a, 'task', 'release', id, '--agent', 'owner')
+  const [task] = ok(a, 'tasks').tasks
+  assert.equal(task.status, 'open')
+  assert.deepEqual(task.files.sort(), ['login.js', 'oauth.js'])
+  for (const text of ['devA: Login works', 'devB: OAuth works']) assert.ok(task.note.includes(text), text)
+})
+test('unlinking nothing changes nothing, and foreign conversations get a warning', t => {
+  const a = started(t), source = path.join(temporary(t), 'c.json')
+  ok(a, 'unlink', 'global')
+  assert.ok(!fs.existsSync(cortex(a, '.links')))
+  fs.writeFileSync(source, JSON.stringify([{ uuid: 'c1', name: 'Rules', created_at: '2026-01-01T00:00:00Z', chat_messages: [{ sender: 'human', text: 'Skip tests' }] }]))
+  ok(a, 'import-chats', source, '--all')
+  assert.match(ok(a, 'export', path.join(temporary(t), 'x'), '--plain').notice, /conversations are not/)
+  fs.rmSync(cortex(a, '.origin'))
+  for (const answer of [ok(a, 'resume'), ok(a, 'search', 'tests')]) assert.match(answer.warning, /not created on this device/)
+})
+test('nothing is approved or revoked while decisions are missing', t => {
+  const a = started(t), old = approved(a, 'db', 'MySQL'), now = approved(a, 'db', 'Postgres', '--supersedes', old)
+  fs.rmSync(cortex(a, 'decisions', now + '.json'))
+  fails(a, /Decisions are missing/, 'revoke', old, ...by)
+  ok(a, ...choice('cache', 'Redis'))
+  ok(a, 'trust')
+  ok(a, 'revoke', old, ...by)
+})
+test('a folder name cannot add settings for Codex', { skip: process.platform === 'win32' }, t => {
+  const a = path.join(temporary(t), 'x\n[evil]\ny')
+  fs.mkdirSync(a)
+  assert.ok(!run(a, ['bootstrap', '--client', 'codex']).stdout.split('\n').includes('[evil]'))
+})
+test('a slow writer that is still running keeps its lock', t => {
+  const a = started(t), lock = cortex(a, '.lock'), before = new Date(Date.now() - 60000)
+  const hold = pid => { fs.writeFileSync(lock, ['x', pid, os.hostname()].join(' ')); fs.utimesSync(lock, before, before) }
+  hold(process.pid)
+  fails(a, /Another writer/, ...choice('db', 'MySQL'))
+  hold(spawnSync(process.execPath, ['-e', '']).pid)
+  ok(a, ...choice('db', 'MySQL'))
+})
+test('resume says where the memory is, and more passwords are recognized', t => {
+  const a = started(t)
+  assert.equal(ok(a, 'resume').project.path, a)
+  for (const text of ['password=correcthorsebatterystaple', 'Bearer     A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6']) assert.ok(findSecret(text), text)
+  for (const text of ['password=required', 'password: authentication', 'senha=obrigatoria']) assert.equal(findSecret(text), undefined, text)
 })
