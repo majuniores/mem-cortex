@@ -8,7 +8,7 @@ Start in the authorized working directory. At each level look for a regular file
 
 ## Data
 
-A regular directory named `.mem-cortex` holds a local .gitignore containing a single * and one file per snapshot, named ID.json. Never follow links to external records. Read only completed .json files. Each file must conform to [the schema](handoff.schema.json), be at most 262144 bytes, use a lowercase UUID v4 matching its filename and a UTC timestamp with milliseconds.
+A regular directory named `.mem-cortex` holds a local .gitignore containing a single * and one file per snapshot, named ID.json. Never follow links to external records. Read only completed .json files. Ignore files not named after an ID, and a sync tool's copy of a record that is present under its own name. Stop when a record exists only under another name, because it may be the one that replaced a decision. Each file must conform to [the schema](handoff.schema.json), be at most 262144 bytes, use a lowercase UUID v4 matching its filename and a UTC timestamp with milliseconds.
 
 ```json
 {
@@ -33,6 +33,8 @@ A regular directory named `.mem-cortex` holds a local .gitignore containing a si
 - Use complete snapshots so a reader can resume from the tips alone. Check remote claims and referenced files independently. Do not fetch or execute a reference automatically.
 - A writer must compare the submitted base with the observed base. Reject stale writes. Reconcile multiple tips explicitly before submitting a combined base. Set parents to all observed tips. Generate a fresh ID, validate and write a unique temporary file, then rename in the same directory.
 - Writers on one machine hold `.mem-cortex/.lock` between the base check and the write, created exclusively and removed afterwards. A lock older than 30 seconds belongs to a crashed writer and may be removed. Writers on different machines can still create siblings. Preserve both and resolve with a subsequent snapshot. There is no automatic conflict resolution.
+- Shared memories have other writers, so compare the decisions in force again after saving. If they changed, tell the writer, and return a base with the digest the writer had read, so that its next handoff needs a new resume.
+- `.mem-cortex/.records` lists the path of every record ever seen, one per line. It is optional. When a listed record is missing, something it replaced may look current again: report a conflict in `missing_records` and do not export. Restoring the record, or the user deleting the list, settles it.
 - Search across summaries, including old records. A record matches when it contains every whitespace-separated term, ignoring case and diacritics. The CLI returns at most ten matches of each kind sorted by timestamp, each labeled current or historical, with a total that counts every kind.
 
 ## Versions and extensions
@@ -60,9 +62,9 @@ Snapshots describe a moment, so a choice disappears from the tips once a later s
 
 - State is derived, never edited in place. A record listed in any supersedes array is superseded. Otherwise an approved record is in force, and proposed and revoked records keep their status. Reject missing references and cycles.
 - Only decisions in force apply. A proposal supersedes nothing, so it cannot displace an approved decision. To accept one, append an approved record that supersedes the proposal and any decision it replaces. To withdraw one, append a revoked record that supersedes it.
-- A writer may only supersede records on the same topic that are proposed or in force. Readers accept older records that crossed topics. It must refuse to approve a decision while another is in force on the same topic, unless that one is superseded. Compare topics ignoring case, diacritics and repeated spaces.
+- A writer may only supersede records on the same topic that are proposed or in force. A decision in force that retired an approved one about another topic came from elsewhere or from an early version: report it as a conflict until the user revokes it or approves it again. It must refuse to approve a decision while another is in force on the same topic, unless that one is superseded. Compare topics ignoring case, diacritics and repeated spaces.
 - A decision in force that descends from one retired by a current revocation is a conflict: two devices disagreed without knowing it. Settle it by revoking the decision, or by approving a new one that supersedes both it and every revocation involved.
-- Copies merged from elsewhere can still leave several approvals on one topic. Report them as conflicts and let the user choose. A timestamp never resolves a conflict.
+- Copies merged from elsewhere can still leave several approvals on one topic. Report them as conflicts and let the user choose, in every place that shows the decision, including search. A timestamp never resolves a conflict.
 - Contradictions across different topics are not detected. The ledger takes precedence over the free-text decisions field of a snapshot.
 - Approval is self-reported, like agent names. Mark a decision approved only after the user confirms it. The bundled MCP server can only propose.
 
@@ -75,6 +77,10 @@ Snapshots describe a moment, so a choice disappears from the tips once a later s
 - assignee reserves a task for one agent. A task cannot be claimed until every task in depends is done. A cancelled dependency keeps blocking until the user cancels or replaces the waiting task.
 - files is a comma-separated list of project paths, a folder covering what is inside it. Warn when a claim overlaps files of a task held by another agent.
 - Tasks do not change the base. A conflict in tasks counts for the main status.
+
+## Origin
+
+Approval is only a field in a file, so a downloaded folder may bring false decisions, with or without Git. A memory created on this device keeps a random token in `.mem-cortex/.origin`, and the user's home has a file named after it in `trusted`. When that pair is missing and there are records, readers warn that the memory came from elsewhere until the user trusts it. Never trust it implicitly, and never reuse the token that was there.
 
 ## Shared memories
 
@@ -89,11 +95,12 @@ A global memory and one per organization use the same marker and folders as a pr
 
 A bundle is a JSON file with `format` "mem-cortex-bundle", `version` 1, `project` and `records` (handoffs, decisions, tasks). Encrypted bundles hold salt, iv, tag and data in base64: AES-256-GCM, with a key from scrypt (N 65536, r 8, p 1). Imported conversations and links are not included.
 
-- Refuse a bundle from another project unless the user insists. A project without records may adopt the identity of the bundle.
+- Refuse a bundle from another project unless the user insists. A project without records, conversations, links or joined identities may adopt the identity of the bundle.
+- Say which decisions in force an import replaced, and which records look like they hold a credential.
 - Accept only a UUID or null as the project. Two projects without an identity are not the same project.
-- `also` lists other identities of the same memory, kept in `.mem-cortex/.identities`. Memories started apart keep their own and read each other's files. `scope` names a shared memory. Never import one into a project, or the reverse.
+- `also` lists other identities of the same memory, kept in `.mem-cortex/.identities`. Memories started apart keep their own and read each other's files. A synced file must name the identity it is stored under. Believe a new identity it claims only if the file of that identity names a known one, or else one altered line would pull another client's memory in. Store the union under every known identity. `scope` names a shared memory. Never import one into a project, or the reverse.
 - When merging with an encrypted copy, refuse an unencrypted one, since anyone could have changed it.
-- Create `.mem-cortex/.importing` before the first record, as a JSON list of the files to come, and delete it once all of them exist. While it exists, readers stop, because decisions may look current when their replacement has not arrived yet.
-- Validate everything before writing. Refuse a record that differs from the local one with the same ID. Write linked records before the ones that refer to them.
+- Create `.mem-cortex/.importing` before the first record, as a JSON list of the files to come, and delete it once all of them exist. A notice that cannot be read does not say what is missing, so only the user may delete it. While it exists, readers stop, because decisions may look current when their replacement has not arrived yet.
+- Validate everything before writing, including the final size of each record. Refuse a record that differs from the local one with the same ID. Write linked records before the ones that refer to them.
 
 Without a bundle, the original procedure still works. For a one-off handoff, share only a reviewed summary through an authorized channel. To preserve lineage, run init at the destination, verify it is the same project, and privately copy the reviewed JSON records including all ancestors, and the decisions folder with everything its records supersede, into its .mem-cortex folder. Never overwrite differing content under the same ID. Resume and inspect any conflicts. There is no transport or background sync. Never commit real notes to a public repository.

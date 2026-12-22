@@ -11,7 +11,7 @@ import { link, readLinks, unlink } from './lib/links.mjs'
 import { serve } from './lib/mcp.mjs'
 import { activity, approve, decide, decisions, load, revoke, save, search } from './lib/memory.mjs'
 import { openPanel } from './lib/panel.mjs'
-import { checkMarker, discover, init, openScope, projectId } from './lib/project.mjs'
+import { checkMarker, discover, init, openScope, projectId, trust } from './lib/project.mjs'
 import { searchMeaning } from './lib/semantic.mjs'
 import { check } from './lib/store.mjs'
 import { addTask, listTasks, updateTask } from './lib/tasks.mjs'
@@ -53,13 +53,18 @@ const commands = {
   link: { usage: 'link global|org:NAME [--topics A,B]', words: 1, run: (root, [scope], rest) => link(root, scope, only(rest, ['topics'])) },
   unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
   links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(root) } },
+  trust: { usage: 'trust', run(root, _, rest) {
+    const { in_force: inForce } = only(rest, []) && load(root).state.decisions
+    trust(root)
+    return { trusted: root, in_force: inForce.map(({ id, topic, decision, source }) => ({ id, topic, decision, source })) }
+  } },
   doctor: { usage: 'doctor', run(root, _, rest) {
     const result = only(rest, []) && doctor(root)
     if (!result.ok) process.exitCode = 1
     return result
   } },
-  'import-chats': { usage: 'import-chats conversations.json --match WORDS | --all', words: 1, flags: ['all'],
-    run: (root, [file], rest) => importChats(root, file, only(rest, ['match', 'all'])) },
+  'import-chats': { usage: 'import-chats conversations.json --match WORDS | --ids ID,ID | --all [--preview]', words: 1, flags: ['all', 'preview'],
+    run: (root, [file], rest) => importChats(root, file, only(rest, ['match', 'ids', 'all', 'preview'])) },
   panel: { usage: 'panel [--port NUMBER]', run: (root, _, rest) => openPanel(root, only(rest, ['port'])) },
   export: { usage: 'export FILE [--plain]', words: 1, flags: ['plain'], run: (root, [file], rest) => exportTo(root, file, only(rest, ['plain'])) },
   import: { usage: 'import FILE [--any-project]', words: 1, flags: ['any-project'],
@@ -110,7 +115,7 @@ function main([name, ...args]) {
   const { words, options } = parse(command, args)
   if (command.rootless) return command.run(null, words, options)
   const { scope, ...rest } = options
-  const root = scope ? openScope(scope) : discover()
+  const root = scope === undefined ? discover() : openScope(scope)
   check(root, 'No mem-cortex project. Run init at the intended root.')
   return command.run(root, words, rest)
 }

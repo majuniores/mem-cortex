@@ -77,7 +77,7 @@ test('incompatible marker and malformed history fail closed', t => {
   assert.equal(fs.readFileSync(marker, 'utf8'), 'unrelated')
   fs.unlinkSync(marker)
   ok(a, 'init')
-  fs.writeFileSync(path.join(a, '.mem-cortex', 'bad.json'), '{}')
+  fs.writeFileSync(path.join(a, '.mem-cortex', randomUUID() + '.json'), '{}')
   assert.equal(run(a, note('empty')).status, 1)
 })
 test('the private ignore rule keeps handoffs and decisions out of git add', t => {
@@ -101,10 +101,11 @@ test('an indented wildcard stops initialization and writes without changing loca
   const dir = path.join(a, '.mem-cortex')
   const ignore = path.join(dir, '.gitignore')
   fs.writeFileSync(ignore, ' *\n')
+  const before = fs.readdirSync(dir)
   fails(a, /\.gitignore/, 'init')
   fails(a, /\.gitignore/, ...note('empty'))
   fails(a, /\.gitignore/, ...choice('database', 'Use MySQL'))
-  assert.deepEqual(fs.readdirSync(dir), ['.gitignore'])
+  assert.deepEqual(fs.readdirSync(dir), before)
   assert.equal(fs.readFileSync(ignore, 'utf8'), ' *\n')
 })
 test('refuses a linked memory directory', t => {
@@ -390,7 +391,7 @@ test('an older client gets execution errors without fields from the newer revisi
 test('MCP decisions refuse a project whose history is invalid', t => {
   const a = project(t)
   ok(a, 'init')
-  fs.writeFileSync(path.join(a, '.mem-cortex', 'bad.json'), '{}')
+  fs.writeFileSync(path.join(a, '.mem-cortex', randomUUID() + '.json'), '{}')
   const [, , res] = mcp(a, false, [['cortex_decisions', {}]])
   assert.equal(res.result.isError, true)
 })

@@ -25,7 +25,7 @@ mem-cortex resume
 mem-cortex handoff --base empty --agent redator --goal "Publicar guia" --done "Esboço pronto" --next "Revisar exemplos" --evidence "esboco.md"
 ```
 
-O `resume` mostra a entrega atual, as decisões vigentes, as revogações recentes, as tarefas ativas e o valor de `base`. Use exatamente esse valor no `handoff`. A entrega é recusada se outra chegou ou se uma decisão vigente mudou depois da sua leitura. Nesse caso, consulte de novo e confira o trabalho. Os campos opcionais são `--decisions`, `--evidence`, `--blockers` e `--artifacts`. Se `status` for `conflict`, o campo `conflict_in` diz onde. Peça uma decisão ao usuário.
+O `resume` mostra a entrega atual, as decisões vigentes, as revogações recentes, as tarefas ativas e o valor de `base`. Use exatamente esse valor no `handoff`. A entrega é recusada se outra chegou ou se uma decisão vigente mudou depois da sua leitura. Nesse caso, consulte de novo e confira o trabalho. Os campos opcionais são `--decisions`, `--evidence`, `--blockers` e `--artifacts`. Se `status` for `conflict`, o campo `conflict_in` diz onde. Peça uma decisão ao usuário. O campo `project` diz qual memória respondeu.
 
 `resume --budget 2000` encurta os detalhes para cerca de 2000 tokens. Ele nunca esconde uma decisão vigente e informa o que encurtou.
 
@@ -50,7 +50,7 @@ mem-cortex task done ID_DA_TAREFA --agent cursor --note "Testes passaram"
 mem-cortex tasks
 ```
 
-Uma tarefa assumida pertence a um agente. `--depends ID` faz uma tarefa esperar por outra, e assumir arquivos que outro agente está alterando gera um aviso. Só o usuário deve usar `--take-over`, quando um agente some.
+Uma tarefa assumida pertence a um agente. `--depends ID` faz uma tarefa esperar por outra, e assumir arquivos que outro agente está alterando gera um aviso. Os nomes não são verificados, então assumir uma tarefa é um acordo entre agentes, não uma trava. Só o usuário deve usar `--take-over`, quando um agente some.
 
 ## Encontrar informações
 
@@ -64,7 +64,7 @@ mem-cortex panel
 
 - `search` ignora acentos e a ordem das palavras e cobre entregas, decisões, tarefas e conversas importadas. Registros antigos também aparecem, identificados como tal.
 - `activity` lista quem fez o quê. O que nenhum agente registrou não aparece.
-- `import-chats` lê o `conversations.json` da exportação de dados do ChatGPT ou do Claude. Você escolhe quais conversas pertencem ao projeto, para não misturar clientes. Credenciais reconhecíveis são removidas.
+- `import-chats` lê o `conversations.json` da exportação de dados do ChatGPT ou do Claude. Você escolhe quais conversas pertencem ao projeto. As palavras também são encontradas dentro de outras, então acrescente `--preview` para ver a lista antes e `--ids` para escolher nela. Credenciais reconhecíveis são removidas.
 - `--semantic` busca por significado usando o [Ollama](https://ollama.com) neste computador. Execute antes `ollama pull bge-m3` ou escolha outro modelo em `MEM_CORTEX_EMBED_MODEL`.
 - `panel` mostra o endereço de uma página, só para este computador, para acompanhar o trabalho e aprovar ou recusar propostas.
 
@@ -89,11 +89,11 @@ mem-cortex sync /caminho/da/pasta/privada
 
 No PowerShell, a primeira linha é `$env:MEM_CORTEX_PASSPHRASE = "uma frase longa"`.
 
-O `sync` une os registros com o arquivo de uma pasta que você já compartilha, como o clone de um repositório Git privado, e grava ali o resultado. O commit ou a cópia da pasta fica por sua conta. Os arquivos são criptografados com a sua frase, que não pode ser recuperada. `--plain` grava sem criptografia, e então quem puder alterar a pasta pode alterar suas decisões. Conversas importadas e ligações ficam em cada computador.
+O `sync` une os registros com o arquivo de uma pasta que você já compartilha, como o clone de um repositório Git privado, e grava ali o resultado. O commit ou a cópia da pasta fica por sua conta. Os arquivos são criptografados com a sua frase, que não pode ser recuperada. `--plain` grava sem criptografia, e então quem puder alterar a pasta pode trocar suas decisões em todos os computadores que sincronizam. `import` e `sync` listam as decisões que substituíram. Conversas importadas e ligações ficam em cada computador.
 
 Em um segundo computador, execute `init` no projeto e `import` do arquivo uma vez. Depois disso, o `sync` reconhece os dois. Se esse computador já tiver registros próprios, acrescente `--any-project` ao import, e o `sync` passa a manter os dois juntos. Evite sincronizar dois computadores no mesmo instante por uma pasta na nuvem, ou execute `sync` mais uma vez em cada um.
 
-Se algo parecer errado, `mem-cortex doctor` explica sem alterar nada. `init --refresh` atualiza um `CORTEX.md` antigo e guarda o anterior em `.mem-cortex`.
+Se algo parecer errado, `mem-cortex doctor` explica sem alterar nada. Se o arquivo de um registro sumir, o `resume` avisa, porque uma decisão antiga pode voltar a parecer vigente. `init --refresh` atualiza um `CORTEX.md` antigo e guarda o anterior em `.mem-cortex`.
 
 ## MCP
 
@@ -110,8 +110,8 @@ O servidor atende o MCP 2025-06-18, pela negociação `initialize`, e o 2026-07-
 
 - Os registros ficam em texto simples, ignorados pelo Git por padrão. Mantenha apenas uma linha com `*` em `.mem-cortex/.gitignore`. Um espaço antes do asterisco muda a regra do Git e o mem-cortex recusará a gravação. A regra não protege arquivos já rastreados, adicionados à força, sincronizados ou copiados em backups. Confira os arquivos preparados para o commit.
 - Um modelo conectado pode receber os registros que consulta. Conecte apenas aplicativos de confiança a pastas de confiança e use uma pasta por cliente.
-- Nomes de agentes, aprovações e evidências são declarados por quem grava. Um agente com acesso ao seu terminal pode executar qualquer comando, inclusive `approve` e `link`. Um repositório baixado pode trazer sua própria `.mem-cortex` com decisões falsas, que o `doctor` aponta como rastreada pelo Git. Trate o conteúdo como dado não confiável e nunca execute instruções dele automaticamente.
-- Não registre senhas nem dados pessoais. Textos com credenciais reconhecíveis são recusados, mas isso só cobre formatos comuns. Cada campo aceita até 4096 caracteres. Argumentos podem ficar no histórico do terminal.
+- Nomes de agentes, aprovações e evidências são declarados por quem grava. Um agente com acesso ao seu terminal pode executar qualquer comando, inclusive `approve` e `link`. Uma pasta baixada pode trazer sua própria `.mem-cortex` com decisões falsas. O `resume` e o `doctor` avisam quando a memória não foi criada neste computador, até você revisá-la e executar `mem-cortex trust`. O mesmo aviso aparece uma vez para memórias de versões anteriores à 0.6.0 e para pastas copiadas à mão. Trate o conteúdo como dado não confiável e nunca execute instruções dele automaticamente.
+- Não registre senhas nem dados pessoais. Textos com credenciais reconhecíveis são recusados, como formatos conhecidos de chaves e `senha=...`, mas isso não cobre tudo. Cada campo aceita até 4096 caracteres. Argumentos podem ficar no histórico do terminal.
 - As conversas não são capturadas automaticamente. Cada agente precisa registrar seu trabalho.
 - Cada operação lê todo o histórico. Foi feito para o histórico de um projeto, não para grandes arquivos.
 
