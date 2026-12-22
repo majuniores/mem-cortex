@@ -1,0 +1,22 @@
+{
+  "name": "mem-cortex",
+  "version": "0.1.0",
+  "description": "Portable, local project handoffs for humans and agents",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "mem-cortex": "cortex.mjs"
+  },
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "files": [
+    "cortex.mjs",
+    "protocol.md",
+    "handoff.schema.json",
+    "README.pt-BR.md"
+  ]
+}
