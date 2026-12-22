@@ -232,3 +232,42 @@ test('MCP clients can read decisions but only propose new ones', t => {
   assert.equal(refused.error.code, -32602)
   assert.deepEqual(JSON.parse(listed.result.content[0].text).decisions.map(d => d.state), ['proposed'])
 })
+function backdate(root, id, days) {
+  const file = path.join(root, '.mem-cortex', id + '.json')
+  const time = new Date(Date.now() - days * 86400000).toISOString()
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), time }))
+  return time
+}
+test('activity reports recent work across agents, newest first', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const old = ok(a, ...note('empty', 'claude-desktop')).saved
+  const mid = ok(a, ...note(old, 'claude-code')).saved
+  const last = ok(a, ...note(mid, 'cursor')).saved
+  const oldTime = backdate(a, old, 10)
+  backdate(a, mid, 2)
+  backdate(a, last, 1)
+  const choiceId = ok(a, ...choice('database', 'Use MySQL')).saved
+  const ids = (...args) => ok(a, 'activity', ...args).entries.map(e => e.record.id)
+  assert.deepEqual(ids(), [choiceId, last, mid])
+  assert.deepEqual(ids('--since', '36h'), [choiceId, last])
+  assert.deepEqual(ids('--since', oldTime.slice(0, 10)), [choiceId, last, mid, old])
+  assert.deepEqual(ids('--since', '30d', '--agent', 'Claude'), [mid, old])
+  const report = ok(a, 'activity')
+  assert.deepEqual(report.agents, { writer: 1, cursor: 1, 'claude-code': 1 })
+  assert.deepEqual(report.entries.map(e => e.type), ['decision', 'handoff', 'handoff'])
+  assert.equal(report.entries[0].state, 'proposed')
+})
+test('activity rejects unclear periods and unknown options', t => {
+  const a = project(t)
+  ok(a, 'init')
+  for (const since of ['last week', '7', '2026-02-31', '99999999999d']) fails(a, /since/, 'activity', '--since', since)
+  fails(a, /unknown/i, 'activity', '--until', '7d')
+})
+test('MCP clients can read activity without write access', t => {
+  const a = project(t)
+  ok(a, 'init')
+  ok(a, ...note('empty', 'cursor'))
+  const [, , res] = mcp(a, false, [['cortex_activity', { since: '1d' }]])
+  assert.deepEqual(JSON.parse(res.result.content[0].text).agents, { cursor: 1 })
+})
