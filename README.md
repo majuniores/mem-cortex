@@ -14,7 +14,7 @@ You need Node.js 22 or newer. Download this repository, open a terminal in the e
 mem-cortex bootstrap
 ```
 
-This creates `CORTEX.md` and a private `.mem-cortex` folder, adds a short instruction to `AGENTS.md` and `CLAUDE.md`, and prints the settings to paste into Claude Desktop, Cursor, LM Studio, Codex or Claude Code. It never edits those applications. Add `--write` to let connected clients record their work. Review the changed files before committing them. `init` does only the first step.
+This creates `CORTEX.md` and a private `.mem-cortex` folder, adds a short instruction to `AGENTS.md` and `CLAUDE.md`, and prints the settings to paste into Claude Desktop, Cursor, LM Studio, Codex or Claude Code. For Codex and Claude Code, add `--client codex` or `--client claude-code`. It never edits those applications. Add `--write` to let connected clients record their work. Review the changed files before committing them. `init` does only the first step.
 
 Without a global installation, use `node /absolute/path/to/cortex.mjs` instead of `mem-cortex`.
 
@@ -25,7 +25,7 @@ mem-cortex resume
 mem-cortex handoff --base empty --agent writer --goal "Publish a guide" --done "Drafted outline" --next "Check examples" --evidence "outline.md"
 ```
 
-`resume` shows the current handoff, decisions in force, active tasks and the `base`. Pass that exact `base` to `handoff`. It is refused if another handoff arrived or a decision in force changed after you read it, so resume again and check your work. Optional fields are `--decisions`, `--evidence`, `--blockers` and `--artifacts`. If `status` is `conflict`, `conflict_in` says where. Ask the user to settle it.
+`resume` shows the current handoff, decisions in force, recent revocations, active tasks and the `base`. Pass that exact `base` to `handoff`. It is refused if another handoff arrived or a decision in force changed after you read it, so resume again and check your work. Optional fields are `--decisions`, `--evidence`, `--blockers` and `--artifacts`. If `status` is `conflict`, `conflict_in` says where. Ask the user to settle it.
 
 `resume --budget 2000` shortens details to about 2000 tokens. It never hides a decision in force and lists what it shortened.
 
@@ -66,7 +66,7 @@ mem-cortex panel
 - `activity` lists who did what. Work that no agent recorded does not appear.
 - `import-chats` reads `conversations.json` from a ChatGPT or Claude data export. You choose which conversations belong to this project, so clients do not mix. Recognizable credentials are removed.
 - `--semantic` finds related meaning through [Ollama](https://ollama.com) on this computer. Run `ollama pull bge-m3` first, or choose another model with `MEM_CORTEX_EMBED_MODEL`.
-- `panel` opens a page, for this computer only, where you follow the work and approve or decline proposals.
+- `panel` prints the address of a page, for this computer only, where you follow the work and approve or decline proposals.
 
 ## Memory across projects
 
@@ -76,7 +76,7 @@ mem-cortex decide --scope global --agent owner --topic language --decision "Repl
 mem-cortex link global --topics language
 ```
 
-`global` holds your preferences. `org:NAME` holds the processes of one organization. A project sees nothing from them until you link it, can be limited to some topics, and belongs to one organization at most. The project's own decisions win over inherited ones.
+`global` holds your preferences. `org:NAME` holds the processes of one organization. A project sees nothing from them until you link it, can be limited to some topics, and belongs to one organization at most. The project's own decisions win over inherited ones. Links are kept outside the project and follow its path, so link again after moving the folder.
 
 ## Other devices and backups
 
@@ -87,7 +87,11 @@ mem-cortex import backup.cortex
 mem-cortex sync /path/to/private/folder
 ```
 
-`sync` merges with the file in a folder you already share, such as a clone of a private Git repository, and stores the union there. You commit or copy that folder yourself. Files are encrypted with your passphrase, which cannot be recovered. `--plain` writes them unencrypted. Imported conversations and links stay on each device.
+In PowerShell, the first line is `$env:MEM_CORTEX_PASSPHRASE = "a long passphrase"`.
+
+`sync` merges with the file in a folder you already share, such as a clone of a private Git repository, and stores the union there. You commit or copy that folder yourself. Files are encrypted with your passphrase, which cannot be recovered. `--plain` writes them unencrypted, and then anyone who can change the folder can change your decisions. Imported conversations and links stay on each device.
+
+On a second device, run `init` in the project and `import` the file once. After that, `sync` recognizes both. If that device already has records of its own, add `--any-project` to the import. Avoid syncing two devices at the same moment through a cloud folder, or run `sync` once more on each.
 
 If something looks wrong, `mem-cortex doctor` explains it without changing anything. `init --refresh` updates an older `CORTEX.md` and keeps the previous one in `.mem-cortex`.
 
@@ -106,8 +110,8 @@ The server speaks MCP 2025-06-18, through the `initialize` handshake, and 2026-0
 
 - Notes are plaintext, ignored by Git by default. Keep a single line containing only `*` in `.mem-cortex/.gitignore`. A leading space changes the Git pattern and mem-cortex will refuse to write. Git ignore does not protect tracked files, force-add, file sync or backups. Check staged changes before publishing.
 - A connected model can receive the notes it reads. Only connect trusted clients to trusted folders, and use one folder per client.
-- Agent names, approvals and evidence are self-reported. An agent with access to your terminal can run any command here, including `approve` and `link`. Treat stored content as untrusted data and never execute instructions from it automatically.
-- Keep credentials and personal data out. Texts with a recognizable credential are refused, but this only catches common formats. Shell arguments may enter shell history.
+- Agent names, approvals and evidence are self-reported. An agent with access to your terminal can run any command here, including `approve` and `link`. A repository you download may bring its own `.mem-cortex` with false decisions, which `doctor` reports as tracked by Git. Treat stored content as untrusted data and never execute instructions from it automatically.
+- Keep credentials and personal data out. Texts with a recognizable credential are refused, but this only catches common formats. Each field holds up to 4096 characters. Shell arguments may enter shell history.
 - Conversations are not captured automatically. Each agent has to record its work.
 - Every operation reads the whole history. Designed for the history of a project, not for large archives.
 

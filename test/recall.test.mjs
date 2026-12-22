@@ -57,7 +57,7 @@ function exported(t, data) {
 test('importing chats requires choosing which ones belong to the project', t => {
   const a = started(t), file = exported(t, chatgpt)
   fails(a, /--match/, 'import-chats', file)
-  assert.deepEqual(ok(a, 'import-chats', file, '--match', 'comprador'), { matched: 1, skipped: 1, added: 1, updated: 0, redacted: 1 })
+  assert.deepEqual(ok(a, 'import-chats', file, '--match', 'comprador'), { matched: 1, skipped: 1, added: 1, updated: 0, redacted: 1, truncated: 0, unreadable: 0 })
   assert.equal(ok(a, 'search', 'confidential').total, 0)
   const found = ok(a, 'search', 'COMPRADOR procura')
   assert.equal(found.sessions_total, 1)

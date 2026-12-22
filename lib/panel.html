@@ -123,7 +123,7 @@ function settle(id, choices) {
   }))
   return form
 }
-const key = topic => topic.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ')
+const key = topic => topic.normalize('NFD').replace(/[\p{M}\p{Cf}]/gu, '').toLowerCase().trim().replace(/\s+/g, ' ')
 const revealing = record => {
   const button = el('button', {}, t('revoke'))
   button.onclick = () => { const form = settle(record.id, [['revoke', '/api/revoke']]); button.replaceWith(form); form.querySelector('input').focus() }

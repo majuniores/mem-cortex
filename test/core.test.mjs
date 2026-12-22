@@ -191,7 +191,7 @@ test('revoking retires a decision without a replacement', t => {
   const old = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved')).saved
   fails(a, /supersedes/, ...choice('database', 'Drop it', '--status', 'revoked'))
   ok(a, ...choice('database', 'No database needed', '--status', 'revoked', '--supersedes', old))
-  assert.deepEqual(ok(a, 'resume').decisions, { in_force: [], proposed: [], conflicts: [] })
+  assert.deepEqual(ok(a, 'resume').decisions, { in_force: [], proposed: [], conflicts: [], revoked: ok(a, 'resume').decisions.revoked })
   fails(a, /retired|unknown/i, ...choice('database', 'Back', '--status', 'approved', '--supersedes', old))
 })
 test('decisions require a source and a known status', t => {

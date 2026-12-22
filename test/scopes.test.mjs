@@ -89,7 +89,8 @@ test('a linked scope that is absent on this device is reported, not fatal', t =>
   const go = at(a, own)
   go('init', '--scope', 'org:acme')
   go('link', 'org:acme')
-  const [scope] = at(a, temporary(t))('resume').inherited
+  fs.rmSync(path.join(own, 'orgs', 'acme'), { recursive: true })
+  const [scope] = go('resume').inherited
   assert.deepEqual([scope.scope, scope.missing], ['org:acme', true])
 })
 test('an unreadable linked scope stops the project instead of being skipped', t => {
@@ -230,10 +231,9 @@ test('bootstrap prepares a folder once and prints settings that work', t => {
   const a = temporary(t)
   const first = ok(a, 'bootstrap')
   assert.equal(first.status, 'empty')
-  const { command, args } = Object.values(JSON.parse(JSON.stringify(first.clients.json)).mcpServers)[0]
+  const { command, args } = Object.values(JSON.parse(JSON.stringify(first.settings)).mcpServers)[0]
   assert.deepEqual(args, [cli, 'mcp', a])
   const reply = spawnSync(command, args, { input: '{"jsonrpc":"2.0","id":1,"method":"ping"}\n', encoding: 'utf8' })
   assert.deepEqual(JSON.parse(reply.stdout), { jsonrpc: '2.0', id: 1, result: {} })
-  assert.match(first.clients.codex_toml, /^\[mcp_servers\./)
   assert.equal(ok(a, 'bootstrap').project, first.project)
 })

@@ -11,7 +11,7 @@ import { link, readLinks, unlink } from './lib/links.mjs'
 import { serve } from './lib/mcp.mjs'
 import { activity, approve, decide, decisions, load, revoke, save, search } from './lib/memory.mjs'
 import { openPanel } from './lib/panel.mjs'
-import { checkMarker, directory, discover, init, openScope, projectId } from './lib/project.mjs'
+import { checkMarker, discover, init, openScope, projectId } from './lib/project.mjs'
 import { searchMeaning } from './lib/semantic.mjs'
 import { check } from './lib/store.mjs'
 import { addTask, listTasks, updateTask } from './lib/tasks.mjs'
@@ -21,13 +21,13 @@ import { addTask, listTasks, updateTask } from './lib/tasks.mjs'
 const commands = {
   init: { usage: 'init [--agents] [--refresh] [--scope global|org:NAME]', flags: ['agents', 'refresh'], rootless: true,
     run: (_, __, { scope, ...rest }) => init({ scope, ...only(rest, ['agents', 'refresh']) }) },
-  bootstrap: { usage: 'bootstrap [--write]', flags: ['write'], rootless: true,
-    run: (_, __, rest) => bootstrap(fs.realpathSync(fileURLToPath(import.meta.url)), only(rest, ['write'])) },
+  bootstrap: { usage: 'bootstrap [--write] [--client claude-desktop|cursor|lm-studio|codex|claude-code]', flags: ['write'], rootless: true,
+    run: (_, __, rest) => bootstrap(fs.realpathSync(fileURLToPath(import.meta.url)), only(rest, ['write', 'client'])) },
   discover: { usage: 'discover', rootless: true, run() {
     const root = discover()
     return { found: Boolean(root), root, project: root && projectId(root) }
   } },
-  resume: { usage: 'resume [--budget TOKENS]', run: (root, _, rest) => fit(load(root).state, only(rest, ['budget']).budget) },
+  resume: { usage: 'resume [--budget TOKENS]', run: (root, _, rest) => fit(load(root).state, only(rest, ['budget']).budget, 2) },
   handoff: { usage: 'handoff --base <base from resume> --agent NAME --goal TEXT --done TEXT --next TEXT [--evidence TEXT] [--decisions TEXT] [--blockers TEXT] [--artifacts TEXT]',
     run: (root, _, rest) => save(root, rest) },
   decide: { usage: 'decide --agent NAME --topic TEXT --decision TEXT --source TEXT [--reason TEXT] [--status proposed|approved|revoked] [--supersedes ID,ID]',
@@ -47,11 +47,12 @@ const commands = {
   task: { usage: 'task add --agent NAME --title TEXT [--assignee NAME] [--files A,B] [--depends ID,ID] [--note TEXT] | task claim|done|release|cancel ID --agent NAME [--take-over] [--files A,B] [--note TEXT]',
     words: [1, 2], flags: ['take-over'], run(root, [action, task], { 'take-over': takeOver, ...rest }) {
       if (action === 'add') return check(!task && !takeOver, 'Use mem-cortex ' + commands.task.usage) ?? addTask(root, rest)
+      check(task, 'Use mem-cortex ' + commands.task.usage)
       return updateTask(root, { ...rest, task, action, takeOver })
     } },
   link: { usage: 'link global|org:NAME [--topics A,B]', words: 1, run: (root, [scope], rest) => link(root, scope, only(rest, ['topics'])) },
   unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
-  links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(directory(root)) } },
+  links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(root) } },
   doctor: { usage: 'doctor', run(root, _, rest) {
     const result = only(rest, []) && doctor(root)
     if (!result.ok) process.exitCode = 1
@@ -80,16 +81,18 @@ function parse(command, args) {
   while (rest.length) {
     const part = rest.shift()
     if (!part.startsWith('--')) { words.push(part); continue }
-    const key = part.slice(2)
+    const [, key, attached] = /^--([^=]*)(?:=([\s\S]*))?$/.exec(part)
     check(!Object.hasOwn(options, key), 'Use --' + key + ' once')
-    if (command.flags?.includes(key)) options[key] = true
-    else {
-      check(rest.length, 'Use --field value once per field')
-      options[key] = rest.shift()
+    if (command.flags?.includes(key)) {
+      check(attached === undefined, '--' + key + ' takes no value')
+      options[key] = true
+    } else {
+      check(attached !== undefined || rest.length, 'Missing a value after --' + key + '. Use: mem-cortex ' + command.usage)
+      options[key] = attached ?? rest.shift()
     }
   }
   const [least, most = least] = [command.words ?? 0].flat()
-  check(words.length >= least && words.length <= most, 'Use mem-cortex ' + command.usage)
+  check(words.length >= least && words.length <= most, 'Use: mem-cortex ' + command.usage)
   return { words, options }
 }
 function main([name, ...args]) {
@@ -103,6 +106,7 @@ function main([name, ...args]) {
   }
   check(Object.hasOwn(commands, name), 'Unknown command. See --help.')
   const command = commands[name]
+  if (args.includes('--help')) return { usage: 'mem-cortex ' + command.usage }
   const { words, options } = parse(command, args)
   if (command.rootless) return command.run(null, words, options)
   const { scope, ...rest } = options
@@ -112,7 +116,8 @@ function main([name, ...args]) {
 }
 try {
   const output = await main(process.argv.slice(2))
-  if (output !== undefined) console.log(JSON.stringify(output, null, 2))
+  if (typeof output === 'string') process.stdout.write(output)
+  else if (output !== undefined) console.log(JSON.stringify(output, null, 2))
 } catch (error) {
   console.error('mem-cortex: ' + error.message)
   process.exitCode = 1
