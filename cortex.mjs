@@ -11,10 +11,11 @@ import { link, readLinks, unlink } from './lib/links.mjs'
 import { serve } from './lib/mcp.mjs'
 import { activity, approve, decide, decisions, listTasks, load, revoke, save, search } from './lib/memory.mjs'
 import { openPanel } from './lib/panel.mjs'
-import { checkMarker, discover, init, openScope, projectId, trust } from './lib/project.mjs'
+import { checkMarker, discover, init, openScope, projectId } from './lib/project.mjs'
 import { searchMeaning } from './lib/semantic.mjs'
 import { check } from './lib/store.mjs'
 import { addTask, updateTask } from './lib/tasks.mjs'
+import { accept } from './lib/trust.mjs'
 
 // Each command lists its usage, how many plain words it takes and its switches.
 // Everything else on the line must be --field value.
@@ -54,11 +55,7 @@ const commands = {
     load(openScope(scope)).state.decisions.in_force.map(r => r.topic)) },
   unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
   links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(root) } },
-  trust: { usage: 'trust', run(root, _, rest) {
-    const { in_force: inForce } = only(rest, []) && load(root).state.decisions
-    trust(root)
-    return { trusted: root, in_force: inForce.map(({ id, topic, decision, source }) => ({ id, topic, decision, source })) }
-  } },
+  trust: { usage: 'trust [DECISION_ID,ID] [--preview]', words: [0, 1], flags: ['preview'], run: (root, [ids], rest) => accept(root, ids, only(rest, ['preview']).preview) },
   doctor: { usage: 'doctor', run(root, _, rest) {
     const result = only(rest, []) && doctor(root)
     if (!result.ok) process.exitCode = 1

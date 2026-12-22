@@ -56,6 +56,7 @@ test('a memory with conversations or links does not adopt another project', t =>
 test('sync does not absorb a project that does not name this one', t => {
   const a = started(t), client = started(t), shared = temporary(t)
   approved(client, 'secret', 'Data of another client')
+  ok(a, 'task', 'add', '--agent', 'x', '--title', 'Own work')
   ok(client, 'sync', shared, '--plain')
   const mine = ok(a, 'sync', shared, '--plain').synced
   fs.writeFileSync(mine, JSON.stringify({ ...json(mine), also: [ok(client, 'discover').project] }))
@@ -350,6 +351,7 @@ test('an import says when a record looks like it holds a credential', t => {
   const a = started(t), b = started(t), id = approved(a, 'db', 'PLACEHOLDER')
   const target = cortex(a, 'decisions', id + '.json')
   fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replace('PLACEHOLDER', 'postgres://demo:madeup@db.invalid'))
+  ok(a, 'trust') // The file no longer says what was saved.
   const source = bundleOf(t, a)
   fails(b, /--allow-credentials/, 'import', source)
   assert.equal(ok(b, 'resume').status, 'empty')
@@ -374,6 +376,7 @@ test('passwords and keys with a name are recognized, ordinary text is not', () =
 })
 test('sync does not turn an encrypted file into a plain one', t => {
   const a = started(t), shared = temporary(t), env = { MEM_CORTEX_PASSPHRASE: 'a long passphrase' }
+  ok(a, 'task', 'add', '--agent', 'x', '--title', 'Own work')
   const { synced } = JSON.parse(run(a, ['sync', shared], undefined, env).stdout)
   const res = run(a, ['sync', shared, '--plain'], undefined, env)
   assert.equal(res.status, 1)

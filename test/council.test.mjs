@@ -129,6 +129,7 @@ test('init says when it creates a memory inside another project', t => {
 })
 test('sync points out a memory of another identity in the shared folder', t => {
   const a = started(t), b = started(t), shared = temporary(t)
+  ok(a, 'task', 'add', '--agent', 'x', '--title', 'Own work')
   ok(a, 'sync', shared, '--plain')
   assert.match(ok(b, 'sync', shared, '--plain').notice, /import/)
 })
@@ -251,6 +252,7 @@ test('simultaneous syncs keep the work of both devices', async t => {
 })
 test('sync refuses a plain file where an encrypted one is expected', t => {
   const a = started(t), shared = temporary(t), env = { MEM_CORTEX_PASSPHRASE: 'a long passphrase' }
+  ok(a, 'task', 'add', '--agent', 'x', '--title', 'Own work')
   ok(a, 'sync', shared, '--plain')
   const res = run(a, ['sync', shared], undefined, env)
   assert.equal(res.status, 1)
