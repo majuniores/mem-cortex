@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { execFile, spawn } from 'node:child_process'
-import { approved, choice, cli, fails, home, note, ok, run, started, temporary, tools } from './helpers.mjs'
+import { execFile } from 'node:child_process'
+import { approved, choice, cli, fails, home, note, ok, run, started, startPanel, temporary, tools } from './helpers.mjs'
 
 // A server in this process needs an asynchronous child, or both would wait.
 const later = (root, args, env = {}) => new Promise(done => execFile(process.execPath, [cli, ...args],
@@ -125,14 +125,7 @@ test('semantic search never sends notes to another computer by accident', async 
 })
 
 async function panel(t, root) {
-  const child = spawn(process.execPath, [cli, 'panel', '--port', '0'], { cwd: root, env: { ...process.env, MEM_CORTEX_HOME: home } })
-  t.after(() => child.kill())
-  const line = await new Promise((done, fail) => {
-    let text = ''
-    child.stdout.on('data', part => { text += part; if (text.includes('}')) done(text) })
-    child.on('exit', () => fail(new Error('panel stopped')))
-  })
-  const url = new URL(JSON.parse(line).url)
+  const url = await startPanel(t, root)
   const token = url.hash.slice('#token='.length)
   const call = (route, { method = 'GET', body, headers = {}, key = token } = {}) => new Promise((done, fail) => {
     const req = http.request({ host: '127.0.0.1', port: url.port, path: route, method, headers: { 'x-mem-cortex-token': key, 'content-type': 'application/json', ...headers } }, res => {

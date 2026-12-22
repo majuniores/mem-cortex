@@ -3,12 +3,33 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 
 export const cli = fileURLToPath(new URL('../cortex.mjs', import.meta.url))
+// Undoes things last to first, because Windows cannot delete a folder that a
+// running process still uses.
+const undo = new WeakMap()
+export function cleanup(t, work) {
+  if (!undo.has(t)) {
+    undo.set(t, [])
+    t.after(async () => { for (const step of undo.get(t).reverse()) await step() })
+  }
+  undo.get(t).push(work)
+}
+// Starts a panel and returns its address once it is ready.
+export async function startPanel(t, root) {
+  const child = spawn(process.execPath, [cli, 'panel', '--port', '0'], { cwd: root, env: { ...process.env, MEM_CORTEX_HOME: home } })
+  const gone = new Promise(done => child.on('exit', done))
+  cleanup(t, () => { child.kill(); return gone })
+  return new URL(JSON.parse(await new Promise((done, fail) => {
+    let text = ''
+    child.stdout.on('data', part => { text += part; if (text.includes('}')) done(text) })
+    gone.then(() => fail(new Error('panel stopped')))
+  })).url)
+}
 export function temporary(t, prefix = 'mc-test-') {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
+  cleanup(t, () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
   return root
 }
 // Every test process gets its own home, so no test can touch a real one.

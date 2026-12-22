@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { redact } from '../lib/secrets.mjs'
 import { topicKey } from '../lib/store.mjs'
-import { approved, choice, cli, fails, home, note, ok, run, started, temporary, tools } from './helpers.mjs'
+import { approved, choice, cli, fails, home, note, ok, run, started, startPanel, temporary, tools } from './helpers.mjs'
 
 const file = (t, name, data) => {
   const target = path.join(temporary(t), name)
@@ -362,10 +362,7 @@ test('local semantic search ignores proxy settings', async t => {
 })
 test('a malformed address does not stop the panel', async t => {
   const a = started(t)
-  const child = spawn(process.execPath, [cli, 'panel', '--port', '0'], { cwd: a, env: { ...process.env, MEM_CORTEX_HOME: home } })
-  t.after(() => child.kill())
-  const { url } = JSON.parse(await new Promise(done => { let out = ''; child.stdout.on('data', d => { out += d; if (out.includes('}')) done(out) }) }))
-  const { port } = new URL(url)
+  const { port } = await startPanel(t, a)
   const status = target => new Promise((done, fail) => http.get({ host: '127.0.0.1', port, path: target }, res => { res.resume(); done(res.statusCode) }).on('error', fail))
   assert.equal(await status('//'), 400)
   assert.equal(await status('/'), 200)
