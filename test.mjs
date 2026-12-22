@@ -8,6 +8,13 @@ import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 
 const cli = fileURLToPath(new URL('./cortex.mjs', import.meta.url))
+const pkg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'))
+const revision = '2026-07-28'
+// Tool results carry structured content; list and discover results do not.
+const payload = reply => reply.result.structuredContent ?? reply.result
+const envelope = { 'io.modelcontextprotocol/protocolVersion': revision,
+  'io.modelcontextprotocol/clientInfo': { name: 'test-client', version: '1' },
+  'io.modelcontextprotocol/clientCapabilities': {} }
 function project(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mc-test-')))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -270,4 +277,108 @@ test('MCP clients can read activity without write access', t => {
   ok(a, ...note('empty', 'cursor'))
   const [, , res] = mcp(a, false, [['cortex_activity', { since: '1d' }]])
   assert.deepEqual(JSON.parse(res.result.content[0].text).agents, { cursor: 1 })
+})
+// Sends raw JSON-RPC lines, so a test can choose the era or break a rule.
+function wire(a, lines, { write = false } = {}) {
+  const res = run(a, ['mcp', a, ...(write ? ['--write'] : [])], lines.map(l => JSON.stringify(l)).join('\n') + '\n')
+  assert.equal(res.status, 0, res.stderr)
+  return { replies: res.stdout.trim().split(/\r?\n/).filter(Boolean).map(s => JSON.parse(s)), stderr: res.stderr }
+}
+const modern = (id, method, params = {}) => ({ jsonrpc: '2.0', id, method, params: { ...params, _meta: envelope } })
+const tool = (id, name, args) => modern(id, 'tools/call', { name, arguments: args })
+
+test('a modern client is served without an initialize handshake', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const { replies } = wire(a, [modern(1, 'tools/list'), tool(2, 'cortex_handoff', { base: 'empty', agent: 'model',
+    goal: 'plan', done: 'outlined', next: 'edit' }), tool(3, 'cortex_resume', {}), tool(4, 'cortex_decisions', {})], { write: true })
+  assert.deepEqual(replies.map(r => r.id), [1, 2, 3, 4])
+  const [list, saved, resumed, decisions] = replies.map(r => payload(r))
+  assert.equal(list.resultType, 'complete')
+  assert.equal(list.ttlMs, 0)
+  assert.equal(list.cacheScope, 'private')
+  assert.equal(list._meta['io.modelcontextprotocol/serverInfo'].version, pkg.version)
+  assert.ok(list.tools.some(t => t.name === 'cortex_resume'))
+  assert.equal(replies[1].result.content[0].type, 'text')
+  assert.equal(saved.saved, resumed.base)
+  assert.equal(resumed.tips[0].agent, 'model')
+  assert.deepEqual(decisions.in_force, [])
+})
+
+test('server/discover advertises the revision, identity and cache hints', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const result = payload(wire(a, [modern(1, 'server/discover')]).replies[0])
+  assert.deepEqual(result.supportedVersions, [revision])
+  assert.deepEqual(result.capabilities, { tools: {} })
+  assert.deepEqual(result._meta['io.modelcontextprotocol/serverInfo'], { name: 'mem-cortex', version: pkg.version })
+  assert.equal(result.resultType, 'complete')
+  assert.equal(result.ttlMs, 0)
+  assert.equal(result.cacheScope, 'private')
+})
+
+test('an older client still gets the initialize handshake and the same tools', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const [, list] = mcp(a, false, [])
+  const { replies } = wire(a, [modern(1, 'server/discover')])
+  assert.equal(replies[0].result.resultType, 'complete')
+  assert.deepEqual(list.result.tools, wire(a, [modern(2, 'tools/list')]).replies[0].result.tools)
+})
+
+test('modern requests must declare a supported revision and their capabilities', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const missing = { ...envelope }
+  delete missing['io.modelcontextprotocol/clientCapabilities']
+  const wrong = { ...envelope, 'io.modelcontextprotocol/protocolVersion': '2025-06-18' }
+  const { replies } = wire(a, [
+    { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: missing } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: wrong } },
+    { jsonrpc: '2.0', id: 3, method: 'ping', params: { _meta: envelope } },
+    modern(4, 'tools/call', { name: 'cortex_missing', arguments: {} }),
+    { jsonrpc: '2.0', id: 5, method: 'tools/list' },
+    { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'cortex_resume', arguments: { extra: 'x' } } }
+  ])
+  const byId = Object.fromEntries(replies.map(r => [r.id, r]))
+  // An incomplete envelope is malformed before its revision is read.
+  assert.equal(byId[1].error.code, -32602)
+  assert.deepEqual(byId[2].error, { code: -32022, message: 'Unsupported protocol version',
+    data: { supported: [revision], requested: '2025-06-18' } })
+  // ping is not part of this revision; older clients keep it.
+  assert.ok(byId[3].error || byId[3].result)
+  assert.equal(byId[4].error.code, -32602)
+  // Without the envelope a request is an older one and needs the handshake.
+  assert.equal(byId[5].error.code, -32002)
+  assert.equal(byId[6].error.code, -32002)
+  assert.equal(byId[5].result, undefined)
+})
+
+test('the CLI and the server report the same version', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const { replies } = wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }])
+  assert.equal(replies[0].result.serverInfo.version, pkg.version)
+  assert.match(run(a, ['--help']).stdout, /mem-cortex init/)
+})
+
+test('a handoff from an older client that creates a conflict asks for a decision', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const saved = JSON.parse(mcp(a, true, [['cortex_handoff', { base: 'empty', agent: 'one', goal: 'g', done: 'd', next: 'n' }]])[2].result.content[0].text)
+  const parallel = { ...ok(a, 'resume').tips[0], id: randomUUID(), agent: 'parallel' }
+  fs.writeFileSync(path.join(a, '.mem-cortex', parallel.id + '.json'), JSON.stringify(parallel))
+  // A stale base is refused until the reader reconciles the two tips.
+  const stale = wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+    tool(2, 'cortex_handoff', { base: saved.saved, agent: 'three', goal: 'g', done: 'd', next: 'n' })], { write: true }).replies
+  assert.equal(stale[1].result.isError, true)
+  assert.match(stale[1].result.content[0].text, /stale/)
+  const reconciled = ok(a, 'resume').base
+  const { replies } = wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+    tool(2, 'cortex_handoff', { base: reconciled, agent: 'three', goal: 'g', done: 'd', next: 'n' })], { write: true })
+  assert.equal(replies[0].result.protocolVersion, '2025-06-18')
+  assert.equal(payload(replies[1]).status, 'ready')
+  const resumed = payload(wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+    tool(2, 'cortex_resume', {})]).replies[1])
+  assert.equal(resumed.tips.length, 1)
 })
