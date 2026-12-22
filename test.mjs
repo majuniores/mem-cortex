@@ -115,7 +115,7 @@ test('MCP defaults to read-only and refuses undeclared tools', t => {
   const a = project(t)
   ok(a, 'init')
   const [, list, call] = mcp(a, false, [['cortex_handoff', {}]])
-  assert.equal(list.result.tools.length, 2)
+  assert.ok(list.result.tools.every(tool => tool.annotations.readOnlyHint))
   assert.equal(call.error.code, -32602)
 })
 test('MCP can append with opt-in, search and pass control to CLI', t => {
@@ -135,4 +135,100 @@ test('search ignores accents and word order but requires every term', t => {
   assert.equal(ok(a, 'search', 'esboco').total, 1)
   assert.equal(ok(a, 'search', 'BUSCA', 'formulario', 'guia').total, 1)
   assert.equal(ok(a, 'search', 'esboco', 'inexistente').total, 0)
+})
+const choice = (topic, decision, ...more) => ['decide', '--agent', 'writer', '--topic', topic,
+  '--decision', decision, '--source', 'planning session', ...more]
+function fails(root, reason, ...args) {
+  const res = run(root, args)
+  assert.equal(res.status, 1)
+  assert.match(res.stderr, reason)
+}
+test('an approved decision survives later handoffs that omit it', t => {
+  const a = project(t)
+  ok(a, 'init')
+  ok(a, ...choice('database', 'Use MySQL', '--status', 'approved'))
+  let base = 'empty'
+  for (const agent of ['one', 'two', 'three']) base = ok(a, ...note(base, agent)).saved
+  const [held] = ok(a, 'resume').decisions.in_force
+  assert.equal(held.decision, 'Use MySQL')
+  assert.equal(held.source, 'planning session')
+})
+test('a replaced decision stays in history but is never in force', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const old = ok(a, ...choice('database', 'Use Supabase', '--status', 'approved')).saved
+  const now = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved', '--supersedes', old)).saved
+  assert.deepEqual(ok(a, 'resume').decisions.in_force.map(r => r.id), [now])
+  const states = Object.fromEntries(ok(a, 'decisions').decisions.map(d => [d.record.id, d.state]))
+  assert.deepEqual(states, { [old]: 'superseded', [now]: 'in_force' })
+  assert.equal(ok(a, 'search', 'supabase').decisions[0].state, 'superseded')
+})
+test('proposals are the default and do not displace an approved decision', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const approved = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved')).saved
+  const proposed = ok(a, ...choice('database', 'Use PostgreSQL')).saved
+  const { in_force, proposed: open } = ok(a, 'resume').decisions
+  assert.deepEqual(in_force.map(r => r.id), [approved])
+  assert.deepEqual(open.map(r => r.id), [proposed])
+  fails(a, /proposal/i, ...choice('database', 'Use SQLite', '--supersedes', approved))
+})
+test('approving over a decision in force requires naming it, even if the topic is spelled differently', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const old = ok(a, ...choice('Hospedagem Padrão', 'Shared', '--status', 'approved')).saved
+  fails(a, new RegExp(old), ...choice(' hospedagem padrao ', 'VPS', '--status', 'approved'))
+  assert.equal(ok(a, 'decisions').decisions.length, 1)
+})
+test('revoking retires a decision without a replacement', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const old = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved')).saved
+  fails(a, /supersedes/, ...choice('database', 'Drop it', '--status', 'revoked'))
+  ok(a, ...choice('database', 'No database needed', '--status', 'revoked', '--supersedes', old))
+  assert.deepEqual(ok(a, 'resume').decisions, { in_force: [], proposed: [], conflicts: [] })
+  fails(a, /retired|unknown/i, ...choice('database', 'Back', '--status', 'approved', '--supersedes', old))
+})
+test('decisions require a source and a known status', t => {
+  const a = project(t)
+  ok(a, 'init')
+  fails(a, /source/, 'decide', '--agent', 'writer', '--topic', 'database', '--decision', 'Use MySQL')
+  fails(a, /status/, ...choice('database', 'Use MySQL', '--status', 'maybe'))
+})
+test('contradictory approvals from parallel copies are reported until resolved', t => {
+  const a = project(t), b = project(t)
+  ok(a, 'init')
+  ok(b, 'init')
+  const one = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved')).saved
+  const two = ok(b, ...choice('Database', 'Use PostgreSQL', '--status', 'approved')).saved
+  const file = path.join('.mem-cortex', 'decisions', two + '.json')
+  fs.copyFileSync(path.join(b, file), path.join(a, file))
+  assert.deepEqual(ok(a, 'resume').decisions.conflicts.map(c => c.sort()), [[one, two].sort()])
+  ok(a, ...choice('database', 'Use MySQL', '--status', 'approved', '--supersedes', one + ',' + two))
+  assert.deepEqual(ok(a, 'resume').decisions.conflicts, [])
+})
+test('malformed or linked decision ledgers fail closed', t => {
+  const a = project(t), b = project(t), c = project(t)
+  ok(a, 'init')
+  const { saved } = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved'))
+  const file = path.join(a, '.mem-cortex', 'decisions', saved + '.json')
+  const record = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.writeFileSync(file, JSON.stringify({ ...record, supersedes: [randomUUID()] }))
+  fails(a, /missing/i, 'resume')
+  ok(b, 'init')
+  fs.symlinkSync(c, path.join(b, '.mem-cortex', 'decisions'), 'junction')
+  fails(b, /unsafe/i, ...choice('database', 'Use MySQL'))
+  assert.deepEqual(fs.readdirSync(c), [])
+})
+test('MCP clients can read decisions but only propose new ones', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const input = { agent: 'model', topic: 'database', decision: 'Use MySQL', source: 'chat' }
+  const names = mcp(a, false, [])[1].result.tools.map(tool => tool.name)
+  assert.ok(names.includes('cortex_decisions') && !names.includes('cortex_propose'))
+  const [, , saved, refused, listed] = mcp(a, true, [['cortex_propose', input],
+    ['cortex_propose', { ...input, status: 'approved' }], ['cortex_decisions', {}]])
+  assert.ok(JSON.parse(saved.result.content[0].text).saved)
+  assert.equal(refused.error.code, -32602)
+  assert.deepEqual(JSON.parse(listed.result.content[0].text).decisions.map(d => d.state), ['proposed'])
 })
