@@ -69,7 +69,14 @@ Configure a compatible local client with absolute paths. On Windows use forward 
 }
 ```
 
-Restart the client and ask it to call `cortex_resume`. The server also offers `cortex_search` with a string `query`, `cortex_decisions` and `cortex_activity`. Append `"--write"` to args only to enable `cortex_handoff`, with the same named fields as the CLI, and `cortex_propose`. MCP clients cannot approve or revoke a decision. You do that in the CLI. The adapter targets MCP 2025-06-18. Client support varies.
+Restart the client and ask it to call `cortex_resume`. The server also offers `cortex_search` with a string `query`, `cortex_decisions` and `cortex_activity`. Append `"--write"` to args only to enable `cortex_handoff`, with the same named fields as the CLI, and `cortex_propose`. MCP clients cannot approve or revoke a decision. You do that in the CLI. Client support varies.
+
+The server speaks both MCP eras from the same process, so clients can be upgraded on their own schedule:
+
+- **2025-06-18 and earlier**, through the `initialize` handshake. These clients receive tool results as JSON text.
+- **2026-07-28**, which is stateless. Each request carries its revision and capabilities in `params._meta`, and the server answers `server/discover`. These clients also receive `structuredContent` and the server's identity in each result.
+
+A request that declares `io.modelcontextprotocol/protocolVersion` is served as a current one; anything else, including `initialize`, uses the handshake. A declared revision other than `2026-07-28` is refused with `UnsupportedProtocolVersion` and the supported list, so a client can fall back. The tests cover both eras.
 
 ## Privacy and limits
 
