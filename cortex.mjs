@@ -24,7 +24,8 @@ const commands = {
     run: (_, __, { scope, ...rest }) => init({ scope, ...only(rest, ['agents', 'refresh', 'new-identity']) }) },
   bootstrap: { usage: 'bootstrap [--write] [--client claude-desktop|cursor|lm-studio|codex|claude-code]', flags: ['write'], rootless: true,
     run: (_, __, rest) => bootstrap(fs.realpathSync(fileURLToPath(import.meta.url)), only(rest, ['write', 'client'])) },
-  discover: { usage: 'discover', rootless: true, run() {
+  discover: { usage: 'discover', rootless: true, run(_, __, options) {
+    only(options, [])
     const root = discover()
     return { found: Boolean(root), root, project: root && projectId(root) }
   } },

@@ -95,6 +95,10 @@ On a second device, run `init` in the project and `import` the file once. After 
 
 If something looks wrong, `mem-cortex doctor` explains it without changing anything. If records disappear, `resume` reports it, because an older decision may look current again. That includes the whole folder, which `git clean -fdx` deletes, and an old copy of it put back. `import` or `sync` brings them back and also repairs a damaged record. A record whose text changed after it was saved is reported too. `mem-cortex trust --preview` shows what you would accept, which is everything in a memory nobody reviewed here, `mem-cortex trust` accepts it all, and `mem-cortex trust ID` accepts one record. If a record in the middle of a history is gone for good, `trust` puts a stand-in in its place, and what that record had replaced shows up as a conflict for you to settle. While decisions are missing, nothing can be approved or revoked. `init --refresh` updates an older `CORTEX.md` and keeps the previous ones in `.mem-cortex`.
 
+On Windows, `doctor` checks the memory directory for broad read grants to Everyone, Authenticated Users and Users. Review inherited permissions in Properties → Security. This check cannot determine effective access for every file or account. If the Claude Code command cannot be quoted safely for both Windows shells, use `bootstrap` without a client for JSON settings. Avoid Windows device names when creating organizations.
+
+For policy references, write `password policy 2024`. A label followed by a colon and a password-like value is ambiguous and may be blocked. If a lock contains unexpected files, stop all writers and move the lock to a private backup before retrying.
+
 ### Reviewing a memory after a move or upgrade
 
 Keep a private backup before moving or restoring a project. At a new path, an older location record may lack the disk or folder number needed to recognize a move. Treat the folder as a copy until reviewed. Check the project and organization separately, then restore only the intended links with `link`. Never delete the only copy of a history.
