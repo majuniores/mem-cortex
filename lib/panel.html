@@ -69,10 +69,12 @@ const pt = { search: 'Buscar', problems: 'Precisa da sua atenção', results: 'R
   done: 'Feito', next: 'Próximo passo', blockers: 'Impedimentos', evidence: 'Evidências', none: 'Nada por aqui.', approve: 'Aprovar', reject: 'Recusar', keep: 'Manter', revoke: 'Revogar',
   why: 'De onde vem sua decisão? Ex.: reunião de hoje', replace: 'Aprovar e substituir a vigente', all: 'Todos os agentes', source: 'Origem', handoff: 'Entrega', decision: 'Decisão',
   task: 'Tarefa', session: 'Conversa', open: 'aberta', claimed: 'em andamento', cancelled: 'cancelada', conflict: 'conflito', ready: 'pronto', empty: 'vazio',
-  in_force: 'vigente', proposed: 'proposta', approved: 'aprovada', superseded: 'substituída', revoked: 'revogada', blocked: 'Aguarda outra tarefa', found: 'encontrados', saved: 'Decisão registrada.', status: 'Status', shared: 'de' }
+  in_force: 'vigente', proposed: 'proposta', approved: 'aprovada', superseded: 'substituída', revoked: 'revogada', blocked: 'Aguarda outra tarefa', found: 'encontrados', saved: 'Decisão registrada.', status: 'Status', shared: 'de',
+  contested: 'em disputa', since_superseded: 'hoje substituída', old: 'entrega antiga' }
 const en = { goal: 'Goal', done: 'Done', next: 'Next step', blockers: 'Blockers', evidence: 'Evidence', none: 'Nothing here.', approve: 'Approve', reject: 'Decline', keep: 'Keep', revoke: 'Revoke',
   why: 'Where does your decision come from? E.g. today’s call', replace: 'Approve and replace the current one', all: 'All agents', source: 'Source', handoff: 'Handoff', decision: 'Decision',
-  task: 'Task', session: 'Conversation', claimed: 'in progress', in_force: 'in force', blocked: 'Waiting for another task', found: 'found', saved: 'Decision recorded.', status: 'Status', shared: 'from' }
+  task: 'Task', session: 'Conversation', claimed: 'in progress', in_force: 'in force', blocked: 'Waiting for another task', found: 'found', saved: 'Decision recorded.', status: 'Status', shared: 'from',
+  contested: 'in dispute', since_superseded: 'since replaced', old: 'old handoff' }
 const portuguese = navigator.language.toLowerCase().startsWith('pt')
 const t = key => (portuguese ? pt : en)[key] ?? key
 if (portuguese) {
@@ -81,7 +83,14 @@ if (portuguese) {
   document.querySelector('#query').setAttribute('aria-label', 'Buscar')
   document.querySelector('#agent').setAttribute('aria-label', 'Agente')
 }
-const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? ''
+// The token leaves the address at once, so the browser history does not keep it.
+const given = new URLSearchParams(location.hash.slice(1)).get('token')
+if (given) {
+  sessionStorage.setItem('token', given)
+  history.replaceState(null, '', '/')
+}
+const token = given ?? sessionStorage.getItem('token') ?? ''
+window.onhashchange = () => location.reload()
 const $ = selector => document.querySelector(selector)
 // Records are untrusted, so they only ever become text.
 function el(tag, props = {}, ...children) {
@@ -101,8 +110,8 @@ async function call(route, body) {
   return data
 }
 const attempt = work => work().catch(error => { $('#message').textContent = error.message })
-function decision(record, state, actions, scope) {
-  return el('li', {}, el('p', {}, state ? el('span', { className: 'tag' }, t(state)) : null, el('span', { className: 'label' }, record.topic + ': '), record.decision),
+function decision(record, state, actions, scope, contested) {
+  return el('li', {}, el('p', {}, state ? el('span', { className: 'tag' }, t(state)) : null, contested ? el('span', { className: 'tag' }, t('contested')) : null, el('span', { className: 'label' }, record.topic + ': '), record.decision),
     meta(scope && t('shared') + ' ' + scope, record.source && t('source') + ': ' + record.source, record.agent, when(record.time)), record.reason ? el('p', {}, record.reason) : null, actions)
 }
 function settle(id, choices) {
@@ -132,9 +141,9 @@ const revealing = record => {
 let events = []
 function drawTimeline() {
   const agent = $('#agent').value
-  fill('#timeline', list(events.filter(e => !agent || e.record.agent === agent).slice(0, 100).map(({ type, record }) => el('li', {},
+  fill('#timeline', list(events.filter(e => !agent || e.record.agent === agent).slice(0, 100).map(({ type, state, record }) => el('li', {},
     el('p', {}, el('span', { className: 'tag' }, t(type)), type === 'handoff' ? record.done : type === 'decision' ? record.topic + ': ' + record.decision : record.title,
-      record.status ? el('span', { className: 'meta' }, ' (' + t(record.status) + ')') : null), meta(record.agent, when(record.time))))))
+      record.status ? el('span', { className: 'meta' }, ' (' + t(record.status) + (state === 'superseded' && record.status === 'approved' ? ', ' + t('since_superseded') : '') + ')') : null), meta(record.agent, when(record.time))))))
 }
 async function refresh() {
   const { name, state, ledger, tasks, activity, problems } = await call('/api/state')
@@ -171,8 +180,8 @@ $('#search').onsubmit = event => {
   attempt(async () => {
     const found = await call('/api/search?q=' + encodeURIComponent($('#query').value))
     $('#results').hidden = false
-    fill('#results', list([...found.decisions.map(d => decision(d.record, d.state, null, d.scope)),
-      ...found.hits.map(h => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t('handoff')), h.record.done), meta(h.record.agent, when(h.record.time)))),
+    fill('#results', list([...found.decisions.map(d => decision(d.record, d.state, null, d.scope, d.contested)),
+      ...found.hits.map(h => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t(h.current ? 'handoff' : 'old')), h.record.done), meta(h.record.agent, when(h.record.time)))),
       ...found.tasks.map(x => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t('task')), x.title), meta(t(x.status), x.agent))),
       ...found.sessions.map(s => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t('session')), s.title), ...s.excerpts.map(e => el('p', {}, '“' + e.text + '”')), meta(s.source, when(s.updated))))]))
   })

@@ -70,8 +70,9 @@ test('errors name the file that stops the project', t => {
   const dir = path.join(a, '.mem-cortex')
   const copy = saved + ' (conflicted copy).json'
   fs.copyFileSync(path.join(dir, saved + '.json'), path.join(dir, copy))
+  fs.rmSync(path.join(dir, saved + '.json'))
   fails(a, /conflicted copy/, 'resume')
-  fs.rmSync(path.join(dir, copy))
+  fs.renameSync(path.join(dir, copy), path.join(dir, saved + '.json'))
   fs.mkdirSync(path.join(dir, 'sessions'))
   fs.writeFileSync(path.join(dir, 'sessions', 'x.json'), '{')
   assert.match(run(a, ['doctor']).stdout, /x\.json/)
@@ -103,7 +104,7 @@ test('bootstrap prints settings ready to paste for each client', t => {
   const json = JSON.parse(run(a, ['bootstrap', '--client', 'cursor']).stdout)
   assert.equal(Object.values(json.mcpServers)[0].args.at(-1), a)
   const toml = run(a, ['bootstrap', '--client', 'codex']).stdout
-  assert.match(toml, /^\[mcp_servers\.mem-cortex-my-site\]\ncommand = '/)
+  assert.match(toml, /^\[mcp_servers\.mem-cortex-my-site-[0-9a-f]{8}\]\ncommand = '/)
   if (process.platform !== 'win32') {
     const command = run(a, ['bootstrap', '--client', 'claude-code']).stdout.replace(/^claude /, 'printf "%s\\n" ')
     assert.equal(spawnSync('sh', ['-c', command], { encoding: 'utf8' }).stdout.trim().split('\n').at(-1), a)
@@ -220,13 +221,13 @@ test('a bundle cannot write its own text into CORTEX.md', t => {
 test('an interrupted import is announced and can be finished', t => {
   const a = started(t), b = started(t)
   const old = approved(a, 'db', 'Old')
-  approved(a, 'db', 'New', '--supersedes', old)
+  const now = approved(a, 'db', 'New', '--supersedes', old)
   const second = taskIn(a, 'second', '--depends', taskIn(a, 'first'))
   const out = path.join(temporary(t), 'x.json')
   ok(a, 'export', out, '--plain')
   // What a crash leaves behind: the notice and only some records.
   const dir = path.join(b, '.mem-cortex')
-  fs.writeFileSync(path.join(dir, '.importing'), '')
+  fs.writeFileSync(path.join(dir, '.importing'), JSON.stringify([old, now].map(id => `decisions/${id}.json`)))
   for (const [kind, id] of [['decisions', old], ['tasks', second]]) {
     fs.mkdirSync(path.join(dir, kind))
     fs.copyFileSync(path.join(a, '.mem-cortex', kind, id + '.json'), path.join(dir, kind, id + '.json'))

@@ -140,6 +140,8 @@ function twin(t, a) {
   fs.copyFileSync(path.join(a, 'CORTEX.md'), path.join(b, 'CORTEX.md'))
   return b
 }
+// Folders on two devices may have different names.
+const state = root => ({ ...ok(root, 'resume'), project: ok(root, 'discover').project })
 test('an encrypted export restores the full history on another device', t => {
   const a = started(t), b = twin(t, a), out = path.join(temporary(t), 'memory.cortex')
   const old = approved(a, 'database', 'Use Supabase')
@@ -149,7 +151,7 @@ test('an encrypted export restores the full history on another device', t => {
   withKey(a, ['export', out])
   assert.ok(!fs.readFileSync(out, 'utf8').includes('MySQL'))
   assert.deepEqual(withKey(b, ['import', out]).added, { handoffs: 2, decisions: 2, tasks: 0 })
-  assert.deepEqual(ok(b, 'resume'), ok(a, 'resume'))
+  assert.deepEqual(state(b), state(a))
   assert.deepEqual(withKey(b, ['import', out]).added, { handoffs: 0, decisions: 0, tasks: 0 })
   assert.match(run(b, ['import', out], undefined, { MEM_CORTEX_PASSPHRASE: 'the wrong passphrase' }).stderr, /passphrase/)
 })
@@ -200,7 +202,7 @@ test('two devices converge through a shared folder', t => {
   ok(b, ...note(ok(b, 'resume').base, 'laptop'))
   withKey(b, ['sync', shared])
   withKey(a, ['sync', shared])
-  assert.deepEqual(ok(a, 'resume'), ok(b, 'resume'))
+  assert.deepEqual(state(a), state(b))
   assert.equal(ok(a, 'resume').tips[0].agent, 'laptop')
   assert.equal(fs.readdirSync(shared).length, 1)
   assert.match(run(a, ['sync', a], undefined, secret).stderr, /outside the project/)
@@ -222,7 +224,7 @@ test('doctor reports a healthy project and explains each problem it finds', t =>
 })
 test('doctor still answers when the history is unreadable', t => {
   const a = started(t)
-  fs.writeFileSync(path.join(a, '.mem-cortex', 'bad.json'), '{')
+  fs.writeFileSync(path.join(a, '.mem-cortex', randomUUID() + '.json'), '{')
   const res = run(a, ['doctor'])
   assert.equal(res.status, 1)
   assert.equal(JSON.parse(res.stdout).problems[0].check, 'unreadable')
