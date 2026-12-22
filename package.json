@@ -17,6 +17,7 @@
     "cortex.mjs",
     "protocol.md",
     "handoff.schema.json",
+    "decision.schema.json",
     "README.pt-BR.md"
   ]
 }

@@ -2,7 +2,7 @@
 
 **Is there a Cortex here?** Give the next agent a reliable place to look before it starts.
 
-[Português](README.pt-BR.md) · [Protocol v1](protocol.md) · [JSON Schema](handoff.schema.json) · [MIT](LICENSE)
+[Português](README.pt-BR.md) · [Protocol v1](protocol.md) · JSON Schemas: [handoff](handoff.schema.json), [decision](decision.schema.json) · [MIT](LICENSE)
 
 A local handoff log for any folder. One agent records a snapshot. Another picks up the goal, completed work, evidence, decisions, blockers and next action. No account, API key, network service or runtime dependencies. The CLI and an optional MCP server share the same files.
 
@@ -33,6 +33,27 @@ Alternatively, use `node /absolute/path/to/cortex.mjs` instead of `mem-cortex` i
 
 There is no automatic transcript capture. Discovery depends on the client reading project instructions or calling the tool. A new clone gets only the marker if committed. For a different device, privately transfer the reviewed records with their ancestors as described in the protocol.
 
+## Decisions that last
+
+A handoff is a snapshot. If the next agent leaves out a decision, it drops out of `resume`. Record lasting choices separately, with their source:
+
+```sh
+mem-cortex decide --agent writer --topic database --decision "Use Supabase" --source "Kickoff notes"
+mem-cortex decide --agent writer --topic database --decision "Use MySQL" --source "Owner, planning call" --status approved --supersedes <proposal ID>
+mem-cortex decisions
+```
+
+Decisions start as proposals. Use `--status approved` only after the user confirms. `resume` always shows what is in force, what is still proposed and any contradictions. Approving a second decision on the same topic fails until you name the one it replaces. Replaced decisions stay in history, marked `superseded`. To withdraw one without a replacement, use `--status revoked --supersedes <ID>`.
+
+## See what happened
+
+```sh
+mem-cortex activity
+mem-cortex activity --since 36h --agent claude
+```
+
+Lists handoffs and decisions from every agent, newest first, with a count per agent. `--since` takes days (`7d`, the default), hours or a UTC date (`2026-01-31`). `--agent` matches part of a name. Work that no agent recorded does not appear.
+
 ## MCP over stdio
 
 Configure a compatible local client with absolute paths. On Windows use forward slashes or escaped backslashes. Use a distinct server per trusted project.
@@ -48,7 +69,7 @@ Configure a compatible local client with absolute paths. On Windows use forward 
 }
 ```
 
-Restart the client and ask it to call `cortex_resume`. The server offers `cortex_search` with a string `query`. Append `"--write"` to args only to enable `cortex_handoff` with the same named fields as the CLI. The adapter targets MCP 2025-06-18. Client support varies.
+Restart the client and ask it to call `cortex_resume`. The server also offers `cortex_search` with a string `query`, `cortex_decisions` and `cortex_activity`. Append `"--write"` to args only to enable `cortex_handoff`, with the same named fields as the CLI, and `cortex_propose`. MCP clients cannot approve or revoke a decision. You do that in the CLI. The adapter targets MCP 2025-06-18. Client support varies.
 
 ## Privacy and limits
 
@@ -59,4 +80,4 @@ Restart the client and ask it to call `cortex_resume`. The server offers `cortex
 
 ## Contributing
 
-Run the tests, use synthetic fixtures and include a regression test for fixes. Keep the schema and protocol aligned. Submit a pull request without local notes. Code and documentation are available under the [MIT License](LICENSE).
+Run the tests, use synthetic fixtures and include a regression test for fixes. Keep the schemas and protocol aligned. Submit a pull request without local notes. Code and documentation are available under the [MIT License](LICENSE).

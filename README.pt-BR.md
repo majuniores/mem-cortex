@@ -32,8 +32,29 @@ Em cada nova entrega, use o valor de `base` retornado por `resume` no lugar de `
 
 Se duas versões coexistirem, confira as duas antes de consolidar. A busca pode retornar registros antigos. O campo `current` indica se a versão ainda está na ponta do histórico.
 
+## Decisões que permanecem
+
+Um registro de entrega é um retrato do momento. Se o próximo agente omitir uma decisão, ela some do `resume`. Registre as escolhas duradouras à parte, com a origem:
+
+```sh
+mem-cortex decide --agent redator --topic banco --decision "Usar Supabase" --source "Ata da reunião inicial"
+mem-cortex decide --agent redator --topic banco --decision "Usar MySQL" --source "Responsável, reunião de planejamento" --status approved --supersedes <ID da proposta>
+mem-cortex decisions
+```
+
+Toda decisão começa como proposta (`proposed`). Use `--status approved` somente depois da confirmação da pessoa responsável. O `resume` sempre mostra as decisões vigentes (`in_force`), as propostas e as contradições (`conflicts`). Aprovar outra decisão sobre o mesmo tema (`topic`) falha até você indicar qual ela substitui. A anterior continua no histórico como `superseded`. Para cancelar sem substituir, use `--status revoked --supersedes <ID>`.
+
+## O que foi feito, e por qual IA
+
+```sh
+mem-cortex activity
+mem-cortex activity --since 36h --agent claude
+```
+
+Lista entregas e decisões de todos os agentes, da mais recente para a mais antiga, com a contagem por agente. `--since` aceita dias (`7d`, o padrão), horas ou uma data UTC (`2026-01-31`). `--agent` aceita parte do nome. O que nenhum agente registrou não aparece.
+
 ## Integrações e privacidade
 
-Veja a [configuração MCP](README.md#mcp-over-stdio). Por padrão, o servidor permite apenas leitura. A opção `--write` habilita gravação. O programa não captura conversas automaticamente. Cada aplicativo precisa ler as instruções, acessar os arquivos ou usar ferramentas compatíveis.
+Veja a [configuração MCP](README.md#mcp-over-stdio). Por padrão, o servidor permite apenas leitura. A opção `--write` habilita gravação de entregas e de propostas de decisão. Aprovar ou revogar uma decisão só é possível pela linha de comando. O programa não captura conversas automaticamente. Cada aplicativo precisa ler as instruções, acessar os arquivos ou usar ferramentas compatíveis.
 
 Os registros ficam em texto simples em `.mem-cortex/`, ignorados pelo Git por padrão. Não coloque senhas, dados pessoais ou informações confidenciais nos registros. Um modelo externo pode receber o texto consultado. A pasta não é criptografada. Para continuar em outro computador, transfira o histórico revisado por um canal privado. Publicar o código no GitHub não sincroniza suas memórias.
