@@ -1,37 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { choice, cli, fails, note, ok, run, temporary as project } from './helpers.mjs'
 
-const cli = fileURLToPath(new URL('./cortex.mjs', import.meta.url))
-const pkg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'))
+const pkg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'))
 const revision = '2026-07-28'
 // Tool results carry structured content; list and discover results do not.
 const payload = reply => reply.result.structuredContent ?? reply.result
 const envelope = { 'io.modelcontextprotocol/protocolVersion': revision,
   'io.modelcontextprotocol/clientInfo': { name: 'test-client', version: '1' },
   'io.modelcontextprotocol/clientCapabilities': {} }
-function project(t) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mc-test-')))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  return root
-}
-function run(cwd, args, input) {
-  const res = spawnSync(process.execPath, [cli, ...args], { cwd, input, encoding: 'utf8', timeout: 10000 })
-  assert.ifError(res.error)
-  return res
-}
-function ok(root, ...args) {
-  const res = run(root, args)
-  assert.equal(res.status, 0, res.stderr)
-  return JSON.parse(res.stdout)
-}
-const note = (base, agent = 'writer') => ['handoff', '--agent', agent, '--base', base,
-  '--goal', 'Ship a demo', '--done', 'Created fixture', '--next', 'Verify output', '--evidence', 'sample.txt']
 
 test('discovery, nested repository boundary, separate projects', t => {
   const a = project(t), b = project(t)
@@ -164,13 +146,6 @@ test('search ignores accents and word order but requires every term', t => {
   assert.equal(ok(a, 'search', 'BUSCA', 'formulario', 'guia').total, 1)
   assert.equal(ok(a, 'search', 'esboco', 'inexistente').total, 0)
 })
-const choice = (topic, decision, ...more) => ['decide', '--agent', 'writer', '--topic', topic,
-  '--decision', decision, '--source', 'planning session', ...more]
-function fails(root, reason, ...args) {
-  const res = run(root, args)
-  assert.equal(res.status, 1)
-  assert.match(res.stderr, reason)
-}
 test('an approved decision survives later handoffs that omit it', t => {
   const a = project(t)
   ok(a, 'init')

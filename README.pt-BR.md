@@ -20,7 +20,7 @@ mem-cortex resume
 mem-cortex search guia
 ```
 
-Se preferir evitar instalação global, substitua o comando `mem-cortex` por `node /caminho/absoluto/cortex.mjs`. Para verificar a implementação, execute `node --test test.mjs` na pasta do código com Git instalado.
+Se preferir evitar instalação global, substitua o comando `mem-cortex` por `node /caminho/absoluto/cortex.mjs`. Para verificar a implementação, execute `npm test` na pasta do código com Git instalado.
 
 ## Rotina de trabalho
 

@@ -22,7 +22,7 @@ mem-cortex resume
 mem-cortex search outline
 ```
 
-Alternatively, use `node /absolute/path/to/cortex.mjs` instead of `mem-cortex` in any working directory. No global install required. To run the tests from the source directory, use `node --test test.mjs` with Git installed.
+Alternatively, use `node /absolute/path/to/cortex.mjs` instead of `mem-cortex` in any working directory. No global install required. To run the tests from the source directory, use `npm test` with Git installed.
 
 ## Adopt it in a project
 

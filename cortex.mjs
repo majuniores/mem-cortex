@@ -1,49 +1,92 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { bootstrap } from './lib/bootstrap.mjs'
+import { exportTo, importFrom, sync } from './lib/bundle.mjs'
+import { doctor } from './lib/doctor.mjs'
+import { link, readLinks, unlink } from './lib/links.mjs'
 import { serve } from './lib/mcp.mjs'
 import { activity, decide, decisions, load, save, search } from './lib/memory.mjs'
-import { checkMarker, discover, init } from './lib/project.mjs'
+import { checkMarker, directory, discover, init, openScope, projectId } from './lib/project.mjs'
 import { check } from './lib/store.mjs'
 
-const usage = ['mem-cortex init [--agents]', 'mem-cortex discover', 'mem-cortex resume',
-  'mem-cortex handoff --base <base from resume> --agent NAME --goal TEXT --done TEXT --next TEXT [--evidence TEXT] [--decisions TEXT] [--blockers TEXT] [--artifacts TEXT]',
-  'mem-cortex decide --agent NAME --topic TEXT --decision TEXT --source TEXT [--reason TEXT] [--status proposed|approved|revoked] [--supersedes ID,ID]',
-  'mem-cortex decisions', 'mem-cortex activity [--since 7d|36h|YYYY-MM-DD] [--agent NAME]',
-  'mem-cortex search TERM', 'mem-cortex mcp /absolute/project/path [--write]']
+// Each command lists its usage, how many plain words it takes and its switches.
+// Everything else on the line must be --field value.
+const commands = {
+  init: { usage: 'init [--agents] [--refresh] [--scope global|org:NAME]', flags: ['agents', 'refresh'], rootless: true,
+    run: (_, __, { scope, ...rest }) => init({ scope, ...only(rest, ['agents', 'refresh']) }) },
+  bootstrap: { usage: 'bootstrap [--write]', flags: ['write'], rootless: true,
+    run: (_, __, rest) => bootstrap(fs.realpathSync(fileURLToPath(import.meta.url)), only(rest, ['write'])) },
+  discover: { usage: 'discover', rootless: true, run() {
+    const root = discover()
+    return { found: Boolean(root), root, project: root && projectId(root) }
+  } },
+  resume: { usage: 'resume', run: (root, _, rest) => only(rest, []) && load(root).state },
+  handoff: { usage: 'handoff --base <base from resume> --agent NAME --goal TEXT --done TEXT --next TEXT [--evidence TEXT] [--decisions TEXT] [--blockers TEXT] [--artifacts TEXT]',
+    run: (root, _, rest) => save(root, rest) },
+  decide: { usage: 'decide --agent NAME --topic TEXT --decision TEXT --source TEXT [--reason TEXT] [--status proposed|approved|revoked] [--supersedes ID,ID]',
+    run: (root, _, rest) => decide(root, rest) },
+  decisions: { usage: 'decisions', run: (root, _, rest) => only(rest, []) && decisions(root) },
+  activity: { usage: 'activity [--since 7d|36h|YYYY-MM-DD] [--agent NAME]', run: (root, _, rest) => activity(root, rest) },
+  search: { usage: 'search TERM...', words: Infinity, run: (root, words, rest) => only(rest, []) && search(root, words.join(' ')) },
+  link: { usage: 'link global|org:NAME [--topics A,B]', words: 1, run: (root, [scope], rest) => link(root, scope, only(rest, ['topics'])) },
+  unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
+  links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(directory(root)) } },
+  doctor: { usage: 'doctor', run(root, _, rest) {
+    const result = only(rest, []) && doctor(root)
+    if (!result.ok) process.exitCode = 1
+    return result
+  } },
+  export: { usage: 'export FILE [--plain]', words: 1, flags: ['plain'], run: (root, [file], rest) => exportTo(root, file, only(rest, ['plain'])) },
+  import: { usage: 'import FILE [--any-project]', words: 1, flags: ['any-project'],
+    run: (root, [file], rest) => importFrom(root, file, { anyProject: only(rest, ['any-project'])['any-project'] }) },
+  sync: { usage: 'sync FOLDER [--plain]', words: 1, flags: ['plain'], run: (root, [folder], rest) => sync(root, folder, only(rest, ['plain'])) }
+}
+const usage = [...Object.values(commands).map(c => 'mem-cortex ' + c.usage), 'mem-cortex mcp /absolute/project/path [--write]',
+  'Commands that read or write a memory also accept --scope global|org:NAME']
 
-function options(args) {
-  const data = Object.create(null)
+function only(options, allowed) {
+  const extra = Object.keys(options).find(key => !allowed.includes(key))
+  check(!extra, 'Unknown option --' + extra)
+  return options
+}
+function parse(command, args) {
+  const words = []
+  const options = Object.create(null)
   const rest = [...args]
   while (rest.length) {
-    const key = rest.shift()
-    check(key.startsWith('--') && rest.length && !Object.hasOwn(data, key.slice(2)), 'Use --field value once per field')
-    data[key.slice(2)] = rest.shift()
+    const part = rest.shift()
+    if (!part.startsWith('--')) { words.push(part); continue }
+    const key = part.slice(2)
+    check(!Object.hasOwn(options, key), 'Use --' + key + ' once')
+    if (command.flags?.includes(key)) options[key] = true
+    else {
+      check(rest.length, 'Use --field value once per field')
+      options[key] = rest.shift()
+    }
   }
-  return data
+  const expected = command.words ?? 0
+  check(expected === Infinity ? words.length : words.length === expected, 'Use mem-cortex ' + command.usage)
+  return { words, options }
 }
-function main([cmd, ...args]) {
-  if (!cmd || ['-h', '--help', 'help'].includes(cmd)) return { usage }
-  if (cmd === 'init') {
-    check(!args.length || (args.length === 1 && args[0] === '--agents'), 'Use init [--agents]')
-    return init(args.length > 0)
-  }
-  if (cmd === 'mcp') {
+function main([name, ...args]) {
+  if (!name || ['-h', '--help', 'help'].includes(name)) return { usage }
+  if (name === 'mcp') {
     check(args[0] && path.isAbsolute(args[0]) && (args.length === 1 || (args.length === 2 && args[1] === '--write')),
       'Use mcp /absolute/project/path [--write]')
     const root = fs.realpathSync(args[0])
     checkMarker(root)
     return serve(root, args[1] === '--write')
   }
-  const root = discover()
-  if (cmd === 'discover') return { found: Boolean(root), root }
+  check(Object.hasOwn(commands, name), 'Unknown command. See --help.')
+  const command = commands[name]
+  const { words, options } = parse(command, args)
+  if (command.rootless) return command.run(null, words, options)
+  const { scope, ...rest } = options
+  const root = scope ? openScope(scope) : discover()
   check(root, 'No mem-cortex project. Run init at the intended root.')
-  if (cmd === 'search') return search(root, args.join(' '))
-  if (cmd === 'resume') return load(root).state
-  if (cmd === 'decisions') return decisions(root)
-  const commands = { handoff: save, decide, activity }
-  check(Object.hasOwn(commands, cmd), 'Unknown command. See --help.')
-  return commands[cmd](root, options(args))
+  return command.run(root, words, rest)
 }
 try {
   const output = await main(process.argv.slice(2))
