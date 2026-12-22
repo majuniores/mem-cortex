@@ -55,7 +55,7 @@ const commands = {
     load(openScope(scope)).state.decisions.in_force.map(r => r.topic)) },
   unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
   links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(root) } },
-  trust: { usage: 'trust [ID,ID] [--preview]', words: [0, 1], flags: ['preview'], run: (root, [ids], rest) => accept(root, ids, only(rest, ['preview']).preview) },
+  trust: { usage: 'trust [ID,ID] [--preview | --confirm REVISION]', words: [0, 1], flags: ['preview'], run: (root, [ids], rest) => accept(root, ids, only(rest, ['preview', 'confirm'])) },
   doctor: { usage: 'doctor', run(root, _, rest) {
     const result = only(rest, []) && doctor(root)
     if (!result.ok) process.exitCode = 1

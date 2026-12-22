@@ -95,6 +95,19 @@ Em um segundo computador, execute `init` no projeto e `import` do arquivo uma ve
 
 Se algo parecer errado, `mem-cortex doctor` explica sem alterar nada. Se registros sumirem, o `resume` avisa, porque uma decisão antiga pode voltar a parecer vigente. Isso inclui a pasta inteira, que o `git clean -fdx` apaga, e uma cópia antiga dela colocada de volta. `import` ou `sync` recupera os registros e também repara um que esteja danificado. Um registro cujo texto mudou depois de salvo também gera aviso. `mem-cortex trust --preview` mostra o que você aceitaria, que é tudo quando a memória ainda não foi revisada aqui, `mem-cortex trust` aceita tudo e `mem-cortex trust ID` aceita um registro. Se um registro do meio de um histórico se perdeu de vez, o `trust` põe um substituto no lugar, e o que aquele registro havia substituído aparece como conflito para você resolver. Enquanto faltarem decisões, nada pode ser aprovado ou revogado. `init --refresh` atualiza um `CORTEX.md` antigo e guarda os anteriores em `.mem-cortex`.
 
+### Revisar uma memória depois de mover a pasta ou atualizar a versão
+
+Guarde uma cópia privada antes de mover ou restaurar um projeto. Em outro caminho, um registro antigo pode não ter o número do disco ou da pasta necessário para reconhecer a mudança. Trate a pasta como cópia até a revisão. Confira o projeto e a organização separadamente e refaça apenas os vínculos desejados com `link`. Nunca apague a única cópia de um histórico.
+
+```sh
+mem-cortex trust --preview
+mem-cortex trust --confirm REVISAO
+```
+
+Leia a prévia e substitua `REVISAO` pelo valor do campo `revision`. O dispositivo guarda apenas a impressão digital da prévia em `MEM_CORTEX_HOME/previews`. Se os registros ou o que seria aceito mudarem, gere outra prévia. O comando `trust` sem argumentos verifica a última prévia desse caminho, se houver, e aceita tudo se não houver prévia. Use a revisão explícita quando outras sessões também puderem gerar prévias. Para aceitar registros individuais, use `trust ID,ID --confirm REVISAO`.
+
+Se a comparação antiga agrupava decisões que agora têm temas distintos, o `resume` lista os IDs para revisão. Confira as decisões com `decisions` e confirme apenas os IDs revisados. Para aprovar ou substituir uma decisão alterada, restaure a versão salva ou aceite o registro explicitamente. A revogação continua disponível com aviso e a alteração continua bloqueando a exportação.
+
 ## MCP
 
 O `bootstrap` mostra a configuração. O servidor é `node /caminho/absoluto/cortex.mjs mcp /caminho/absoluto/do/projeto`, um para cada projeto de confiança.
