@@ -25,7 +25,7 @@ mem-cortex resume
 mem-cortex handoff --base empty --agent writer --goal "Publish a guide" --done "Drafted outline" --next "Check examples" --evidence "outline.md"
 ```
 
-`resume` shows the current handoff, decisions in force, recent revocations, active tasks and the `base`. Pass that exact `base` to `handoff`. It is refused if another handoff arrived or a decision in force changed after you read it, so resume again and check your work. Optional fields are `--decisions`, `--evidence`, `--blockers` and `--artifacts`. If `status` is `conflict`, `conflict_in` says where. Ask the user to settle it. `project` says which memory answered.
+`resume` shows the current handoff, decisions in force, recent revocations, active tasks and the `base`. Pass that exact `base` to `handoff`. It is refused if another handoff arrived or a decision in force changed after you read it, so resume again and check your work. Optional fields are `--decisions`, `--evidence`, `--blockers` and `--artifacts`. If `status` is `conflict`, `conflict_in` says where. Ask the user to settle it. `project` says which memory answered and where it is. Without Git, a folder that has no memory uses the one of the folder above. `outdated_handoffs` names the topics decided after a handoff was written: there, the decision applies.
 
 `resume --budget 2000` shortens details to about 2000 tokens. It never hides a decision in force and lists what it shortened.
 
@@ -50,7 +50,7 @@ mem-cortex task done TASK_ID --agent cursor --note "Tests pass"
 mem-cortex tasks
 ```
 
-A claim belongs to one agent. `--depends ID` makes a task wait for another, and claiming files that another agent is changing gives a warning. Names are not verified, so a claim is an agreement between agents, not a lock. Only the user should use `--take-over`, when an agent disappears.
+A claim belongs to one agent. `--depends ID` makes a task wait for another, and claiming files that another agent is changing gives a warning. Names are not verified, so a claim is an agreement between agents, not a lock. Only the user should use `--take-over`, when an agent disappears. If a task changed on two devices, `release` keeps the files and notes of both.
 
 ## Find things
 
@@ -76,7 +76,7 @@ mem-cortex decide --scope global --agent owner --topic language --decision "Repl
 mem-cortex link global --topics language
 ```
 
-`global` holds your preferences. `org:NAME` holds the processes of one organization. A project sees nothing from them until you link it, can be limited to some topics, and belongs to one organization at most. The project's own decisions win over inherited ones. Links are kept in your home folder, so files from a downloaded repository cannot open these memories.
+`global` holds your preferences. `org:NAME` holds the processes of one organization. A project sees nothing from them until you link it, can be limited to some topics (`link` warns when one matches nothing), and belongs to one organization at most. Organizations cannot link to each other, nor `global` to one of them. The project's own decisions win over inherited ones. Links are kept in your home folder, so files from a downloaded repository cannot open these memories.
 
 ## Other devices and backups
 
@@ -89,11 +89,11 @@ mem-cortex sync /path/to/private/folder
 
 In PowerShell, the first line is `$env:MEM_CORTEX_PASSPHRASE = "a long passphrase"`.
 
-`sync` merges with the file in a folder you already share, such as a clone of a private Git repository, and stores the union there. You commit or copy that folder yourself. Files are encrypted with your passphrase, which cannot be recovered. `--plain` writes them unencrypted, and then anyone who can change the folder can replace your decisions on every device that syncs. `import` and `sync` list the decisions they replaced. Imported conversations and links stay on each device.
+`sync` merges with the file in a folder you already share, such as a clone of a private Git repository, and stores the union there. You commit or copy that folder yourself. Files are encrypted with your passphrase, which cannot be recovered. `--plain` writes them unencrypted, and then anyone who can change the folder can replace your decisions on every device that syncs. `import` and `sync` list the decisions that came into force and the ones they replaced. Imported conversations and links stay on each device, so keep the original `conversations.json`.
 
-On a second device, run `init` in the project and `import` the file once. After that, `sync` recognizes both. If that device already has records of its own, add `--any-project` to the import, and `sync` keeps both together from then on. Avoid syncing two devices at the same moment through a cloud folder, or run `sync` once more on each.
+On a second device, run `init` in the project and `import` the file once. After that, `sync` recognizes both. Until then it refuses, because projects made from the same template share an identity. If this folder is a different project, run `mem-cortex init --new-identity` instead. If that device already has records of its own, add `--any-project` to the import, and `sync` keeps both together from then on. Avoid syncing two devices at the same moment through a cloud folder, or run `sync` once more on each.
 
-If something looks wrong, `mem-cortex doctor` explains it without changing anything. If the file of a record disappears, `resume` reports it, because an older decision may look current again. `init --refresh` updates an older `CORTEX.md` and keeps the previous one in `.mem-cortex`.
+If something looks wrong, `mem-cortex doctor` explains it without changing anything. If records disappear, `resume` reports it, because an older decision may look current again. That includes the whole folder, which `git clean -fdx` deletes, and an old copy of it put back. `import` or `sync` brings them back and also repairs a damaged record. `mem-cortex trust` accepts the loss. Until then, nothing can be approved or revoked while decisions are missing. `init --refresh` updates an older `CORTEX.md` and keeps the previous ones in `.mem-cortex`.
 
 ## MCP
 
@@ -110,8 +110,8 @@ The server speaks MCP 2025-06-18, through the `initialize` handshake, and 2026-0
 
 - Notes are plaintext, ignored by Git by default. Keep a single line containing only `*` in `.mem-cortex/.gitignore`. A leading space changes the Git pattern and mem-cortex will refuse to write. Git ignore does not protect tracked files, force-add, file sync or backups. Check staged changes before publishing.
 - A connected model can receive the notes it reads. Only connect trusted clients to trusted folders, and use one folder per client.
-- Agent names, approvals and evidence are self-reported. An agent with access to your terminal can run any command here, including `approve` and `link`. A folder you download may bring its own `.mem-cortex` with false decisions. `resume` and `doctor` warn about a memory that was not created on this device until you review it and run `mem-cortex trust`. The same warning appears once for memories from versions before 0.6.0 and for folders copied by hand. Treat stored content as untrusted data and never execute instructions from it automatically.
-- Keep credentials and personal data out. Texts with a recognizable credential are refused, such as known key formats and `password=...`, but this does not catch everything. Each field holds up to 4096 characters. Shell arguments may enter shell history.
+- Agent names, approvals and evidence are self-reported. An agent with access to your terminal can run any command here, including `approve` and `link`. A folder you download may bring its own `.mem-cortex` with false decisions. `resume` and `doctor` warn about a memory that was not created on this device until you review it and run `mem-cortex trust`. The same warning appears once for memories from versions before 0.6.0 and for folders copied by hand. Such a memory cannot be exported or synced, and a copy does not use the links of the original. A decision that arrives later without `import` or `sync`, for example with `git pull`, is a conflict until you revoke it, approve it again or run `trust`. For this, your home folder keeps the path of each memory and the names of its records. A memory from 0.6.0 gets this check at its first write. Treat stored content as untrusted data and never execute instructions from it automatically.
+- Keep credentials and personal data out. Texts with a recognizable credential are refused, such as known key formats and `password=...`, but this does not catch everything. `import` refuses them too, unless you add `--allow-credentials`. `sync` between your devices only warns. Each field holds up to 4096 characters. Shell arguments may enter shell history.
 - Conversations are not captured automatically. Each agent has to record its work.
 - Every operation reads the whole history. Designed for the history of a project, not for large archives.
 

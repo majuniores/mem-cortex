@@ -1,6 +1,6 @@
 {
   "name": "mem-cortex",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Portable, local project handoffs for humans and agents",
   "license": "MIT",
   "type": "module",

@@ -9,18 +9,18 @@ import { importChats } from './lib/chats.mjs'
 import { doctor } from './lib/doctor.mjs'
 import { link, readLinks, unlink } from './lib/links.mjs'
 import { serve } from './lib/mcp.mjs'
-import { activity, approve, decide, decisions, load, revoke, save, search } from './lib/memory.mjs'
+import { activity, approve, decide, decisions, listTasks, load, revoke, save, search } from './lib/memory.mjs'
 import { openPanel } from './lib/panel.mjs'
 import { checkMarker, discover, init, openScope, projectId, trust } from './lib/project.mjs'
 import { searchMeaning } from './lib/semantic.mjs'
 import { check } from './lib/store.mjs'
-import { addTask, listTasks, updateTask } from './lib/tasks.mjs'
+import { addTask, updateTask } from './lib/tasks.mjs'
 
 // Each command lists its usage, how many plain words it takes and its switches.
 // Everything else on the line must be --field value.
 const commands = {
-  init: { usage: 'init [--agents] [--refresh] [--scope global|org:NAME]', flags: ['agents', 'refresh'], rootless: true,
-    run: (_, __, { scope, ...rest }) => init({ scope, ...only(rest, ['agents', 'refresh']) }) },
+  init: { usage: 'init [--agents] [--refresh] [--new-identity] [--scope global|org:NAME]', flags: ['agents', 'refresh', 'new-identity'], rootless: true,
+    run: (_, __, { scope, ...rest }) => init({ scope, ...only(rest, ['agents', 'refresh', 'new-identity']) }) },
   bootstrap: { usage: 'bootstrap [--write] [--client claude-desktop|cursor|lm-studio|codex|claude-code]', flags: ['write'], rootless: true,
     run: (_, __, rest) => bootstrap(fs.realpathSync(fileURLToPath(import.meta.url)), only(rest, ['write', 'client'])) },
   discover: { usage: 'discover', rootless: true, run() {
@@ -50,7 +50,8 @@ const commands = {
       check(task, 'Use mem-cortex ' + commands.task.usage)
       return updateTask(root, { ...rest, task, action, takeOver })
     } },
-  link: { usage: 'link global|org:NAME [--topics A,B]', words: 1, run: (root, [scope], rest) => link(root, scope, only(rest, ['topics'])) },
+  link: { usage: 'link global|org:NAME [--topics A,B]', words: 1, run: (root, [scope], rest) => link(root, scope, only(rest, ['topics']),
+    load(openScope(scope)).state.decisions.in_force.map(r => r.topic)) },
   unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
   links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(root) } },
   trust: { usage: 'trust', run(root, _, rest) {
@@ -67,8 +68,8 @@ const commands = {
     run: (root, [file], rest) => importChats(root, file, only(rest, ['match', 'ids', 'all', 'preview'])) },
   panel: { usage: 'panel [--port NUMBER]', run: (root, _, rest) => openPanel(root, only(rest, ['port'])) },
   export: { usage: 'export FILE [--plain]', words: 1, flags: ['plain'], run: (root, [file], rest) => exportTo(root, file, only(rest, ['plain'])) },
-  import: { usage: 'import FILE [--any-project]', words: 1, flags: ['any-project'],
-    run: (root, [file], rest) => importFrom(root, file, { anyProject: only(rest, ['any-project'])['any-project'] }) },
+  import: { usage: 'import FILE [--any-project] [--allow-credentials]', words: 1, flags: ['any-project', 'allow-credentials'],
+    run: (root, [file], rest) => importFrom(root, file, { anyProject: only(rest, ['any-project', 'allow-credentials'])['any-project'], allowCredentials: rest['allow-credentials'] }) },
   sync: { usage: 'sync FOLDER [--plain]', words: 1, flags: ['plain'], run: (root, [folder], rest) => sync(root, folder, only(rest, ['plain'])) }
 }
 const usage = [...Object.values(commands).map(c => 'mem-cortex ' + c.usage), 'mem-cortex mcp /absolute/project/path [--write]',
@@ -119,11 +120,13 @@ function main([name, ...args]) {
   check(root, 'No mem-cortex project. Run init at the intended root.')
   return command.run(root, words, rest)
 }
+// Records are untrusted, so none may send commands to the terminal or reorder text.
+const unsafe = /(?!\n)[\p{Cc}\p{Bidi_Control}]/gu
 try {
   const output = await main(process.argv.slice(2))
   if (typeof output === 'string') process.stdout.write(output)
-  else if (output !== undefined) console.log(JSON.stringify(output, null, 2))
+  else if (output !== undefined) console.log(JSON.stringify(output, null, 2).replace(unsafe, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')))
 } catch (error) {
-  console.error('mem-cortex: ' + error.message)
+  console.error('mem-cortex: ' + error.message.replace(unsafe, ''))
   process.exitCode = 1
 }

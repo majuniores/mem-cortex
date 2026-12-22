@@ -198,6 +198,9 @@ test('two devices converge through a shared folder', t => {
   ok(b, 'init')
   approved(a, 'database', 'Use MySQL')
   withKey(a, ['sync', shared])
+  // The first time, the user says that both are one project.
+  assert.match(run(b, ['sync', shared], undefined, secret).stderr, /no record in common/)
+  withKey(b, ['import', path.join(shared, fs.readdirSync(shared)[0])])
   withKey(b, ['sync', shared])
   ok(b, ...note(ok(b, 'resume').base, 'laptop'))
   withKey(b, ['sync', shared])
