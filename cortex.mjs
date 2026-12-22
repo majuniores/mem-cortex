@@ -79,8 +79,8 @@ function init(withAgents) {
   const root = fs.realpathSync(process.cwd())
   const file = path.join(root, 'CORTEX.md')
   if (stat(file)) checkMarker(root)
-  else fs.writeFileSync(file, banner, { flag: 'wx' })
   directory(root, true)
+  if (!stat(file)) fs.writeFileSync(file, banner, { flag: 'wx' })
   if (withAgents) {
     for (const name of ['AGENTS.md', 'CLAUDE.md']) {
       const target = path.join(root, name)

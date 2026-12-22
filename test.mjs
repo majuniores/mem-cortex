@@ -128,6 +128,7 @@ test('refuses a linked memory directory', t => {
   const a = project(t), b = project(t)
   fs.symlinkSync(b, path.join(a, '.mem-cortex'), 'junction')
   assert.equal(run(a, ['init']).status, 1)
+  assert.equal(fs.existsSync(path.join(a, 'CORTEX.md')), false)
   assert.deepEqual(fs.readdirSync(b), [])
 })
 function mcp(a, write, calls) {
