@@ -91,7 +91,7 @@ test('an old copy of a shared memory does not bring a replaced decision back', t
   ok(a, 'link', scope)
   swap(root, saved)
   assert.deepEqual(ok(a, 'resume').conflict_in, ['inherited'])
-  fails(home, /Records are missing/, 'export', path.join(temporary(t), 'x'), '--plain', '--scope', scope)
+  fails(home, /trust before sharing/, 'export', path.join(temporary(t), 'x'), '--plain', '--scope', scope)
 })
 test('an interrupted trust does not hide a later restore', t => {
   const a = started(t), id = approved(a, 'db', 'MySQL'), saved = copy(cortex(a), path.join(temporary(t), 'saved'))
@@ -266,4 +266,97 @@ test('a lock held by another machine is not taken after half a minute', async t 
   assert.throws(() => withLock(dir, () => {}), /Another writer/)
   held(os.hostname() + '-container', 700)
   assert.equal(withLock(dir, () => 1), 1)
+})
+test('a shared memory behind a link cannot carry rules between organizations', t => {
+  const two = org('secret', 'private').scope, outside = temporary(t)
+  for (const [place, scope] of [['orgs/linked', 'org:linked'], ['global', 'global']]) {
+    const own = temporary(t), env = { MEM_CORTEX_HOME: own }
+    fs.mkdirSync(path.join(own, 'orgs'))
+    fs.symlinkSync(outside, path.join(own, place), 'junction')
+    assert.match(run(own, ['init', '--scope', scope], undefined, env).stderr, /is a link to/)
+    // One that was there before.
+    if (!fs.existsSync(path.join(outside, 'CORTEX.md'))) ok(outside, 'init')
+    for (const args of [['resume'], ['link', two]]) assert.match(run(own, [...args, '--scope', scope], undefined, env).stderr, /is a link to/)
+  }
+})
+test('a shared memory from elsewhere is announced and not shared', t => {
+  const { scope, root } = org('db', 'MySQL'), other = temporary(t), a = started(t)
+  const env = { MEM_CORTEX_HOME: other }
+  copy(root, path.join(other, 'orgs', scope.slice(4)))
+  const there = (...args) => run(a, args, undefined, env)
+  assert.match(JSON.parse(there('resume', '--scope', scope).stdout).warning, /not created on this device/)
+  assert.match(there('export', path.join(other, 'x'), '--plain', '--scope', scope).stderr, /trust/)
+  there('link', scope)
+  assert.deepEqual(JSON.parse(there('resume').stdout).conflict_in, ['inherited'])
+  there('trust', '--scope', scope)
+  assert.equal(JSON.parse(there('resume').stdout).warning, undefined)
+})
+test('tasks, handoffs and proposals that came some other way are announced and not shared', t => {
+  const a = started(t), out = path.join(temporary(t), 'x')
+  const { task } = ok(a, 'task', 'add', '--agent', 'x', '--title', 'y'), { saved } = ok(a, ...choice('db', 'MySQL'))
+  const hand = ok(a, 'handoff', '--base', 'empty', '--agent', 'x', '--goal', 'g', '--done', 'd', '--next', 'n').saved
+  const ids = [['tasks', task], ['decisions', saved], ['', hand]].map(([dir, id]) => {
+    const fake = randomUUID(), text = fs.readFileSync(cortex(a, dir, id + '.json'), 'utf8')
+    fs.writeFileSync(cortex(a, dir, fake + '.json'), text.replaceAll(id, fake))
+    return fake
+  })
+  const { warning } = ok(a, 'tasks')
+  for (const id of ids) assert.ok(warning.includes(id))
+  fails(a, /not recorded or imported/, 'export', out, '--plain')
+  ok(a, 'trust', ids.join(','))
+  assert.equal(ok(a, 'tasks').warning, undefined)
+  ok(a, 'export', out, '--plain')
+})
+test('losing the notes is noticed without a project identity', t => {
+  const a = started(t), marker = path.join(a, 'CORTEX.md')
+  fs.writeFileSync(marker, fs.readFileSync(marker, 'utf8').replace(/<!-- project.*\n/, ''))
+  approved(a, 'db', 'MySQL')
+  fs.rmSync(cortex(a), { recursive: true })
+  ok(a, 'init')
+  missing(a)
+})
+test('a control character does not make another topic', async () => {
+  const { topicKey } = await import('../lib/store.mjs')
+  assert.equal(topicKey('data\u0007base'), 'database')
+  assert.equal(topicKey('data\tbase'), 'data base')
+  assert.equal(topicKey('e\u03a7port'), 'export')
+  assert.notEqual(topicKey('\u0441\u043e\u0440'), topicKey('cop'))
+})
+test('settling a task names a repeated note once and explains files that do not fit', t => {
+  const a = started(t), dir = temporary(t), { task } = ok(a, 'task', 'add', '--agent', 'x', '--title', 'y')
+  ok(a, 'export', path.join(dir, '0'), '--plain')
+  for (const [name, note] of [['B', 'same'], ['C', 'same'], ['D', 'other']]) {
+    const b = started(t)
+    ok(b, 'import', path.join(dir, '0'))
+    ok(b, 'task', 'claim', task, '--agent', name, '--note', note, '--files', name.repeat(1500))
+    ok(b, 'export', path.join(dir, name), '--plain')
+    ok(a, 'import', path.join(dir, name))
+  }
+  fails(a, /with --files/, 'task', 'release', task, '--agent', 'x')
+  ok(a, 'task', 'release', task, '--agent', 'x', '--files', 'main.js')
+  const { note } = ok(a, 'tasks').tasks[0]
+  assert.equal(note.match(/same/g).length, 1)
+  assert.match(note, /(B, C|C, B): same/)
+  assert.match(note, /D: other/)
+})
+test('a lock is kept when its clock is ahead or it cannot be read, and only one process removes a stale one', async t => {
+  const { withLock } = await import('../lib/store.mjs')
+  const dir = temporary(t), lock = path.join(dir, '.lock')
+  const held = (pid, seconds) => {
+    fs.writeFileSync(lock, [randomUUID(), pid, os.hostname()].join(' '))
+    const then = new Date(Date.now() - seconds * 1000)
+    fs.utimesSync(lock, then, then)
+  }
+  held(process.pid, -700)
+  assert.throws(() => withLock(dir, () => {}), /Another writer/)
+  held(2 ** 22 + 1, 40)
+  fs.writeFileSync(lock + '.takeover', '')
+  assert.throws(() => withLock(dir, () => {}), /Another writer/)
+  fs.rmSync(lock + '.takeover')
+  assert.equal(withLock(dir, () => 1), 1)
+  assert.deepEqual(fs.readdirSync(dir), [])
+  held(process.pid, 40)
+  const read = fs.readFileSync
+  fs.readFileSync = (file, ...rest) => { if (file === lock) throw Object.assign(new Error('denied'), { code: 'EACCES' }); return read(file, ...rest) }
+  try { assert.throws(() => withLock(dir, () => {}), /Another writer/) } finally { fs.readFileSync = read }
 })
