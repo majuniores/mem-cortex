@@ -162,6 +162,7 @@ test('resume still mentions what was revoked, so nobody proposes it again', t =>
 const copyOf = (t, a) => {
   const b = path.join(temporary(t), path.basename(a))
   fs.cpSync(a, b, { recursive: true })
+  ok(b, 'trust') // Stands for another device of the same user.
   return b
 }
 const by = ['--agent', 'owner', '--source', 'Call']
@@ -239,13 +240,14 @@ test('an interrupted import is announced and can be finished', t => {
   assert.deepEqual(ok(b, 'resume').decisions.in_force.map(r => r.decision), ['New'])
 })
 test('simultaneous syncs keep the work of both devices', async t => {
-  const a = started(t), b = copyOf(t, a), shared = temporary(t)
+  const a = started(t), first = approved(a, 'zero', 'Before both'), b = copyOf(t, a), shared = temporary(t)
   approved(a, 'one', 'From a')
   approved(b, 'two', 'From b')
   await Promise.all([a, b].map(root => new Promise((done, fail) => spawn(process.execPath, [cli, 'sync', shared, '--plain'],
     { cwd: root, env: { ...process.env, MEM_CORTEX_HOME: home } }).on('close', code => code ? fail(new Error('exit ' + code)) : done()))))
   const [name] = fs.readdirSync(shared)
-  assert.equal(JSON.parse(fs.readFileSync(path.join(shared, name), 'utf8')).records.decisions.length, 2)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(shared, name), 'utf8')).records.decisions.length, 3)
+  assert.ok(first)
 })
 test('sync refuses a plain file where an encrypted one is expected', t => {
   const a = started(t), shared = temporary(t), env = { MEM_CORTEX_PASSPHRASE: 'a long passphrase' }
@@ -381,7 +383,9 @@ test('a new project at the path of a deleted one starts without links, and a mov
   assert.deepEqual(ok(a, 'links').links, [])
 })
 test('joining one device never separates the others, in any order', t => {
-  const shared = temporary(t), a = started(t), c = copyOf(t, a), b = started(t)
+  const shared = temporary(t), a = started(t)
+  approved(a, 'start', 'Before all')
+  const c = copyOf(t, a), b = started(t)
   const all = () => { for (const root of [a, b, c, a, b, c]) ok(root, 'sync', shared, '--plain') }
   for (const [root, name] of [[a, 'a'], [b, 'b'], [c, 'c']]) approved(root, name, 'From ' + name)
   const files = [a, b, c].map(root => ok(root, 'sync', shared, '--plain').synced)
@@ -390,7 +394,7 @@ test('joining one device never separates the others, in any order', t => {
   ok(b, 'import', files[0], '--any-project')
   approved(a, 'later', 'After joining')
   all()
-  for (const root of [a, b, c]) assert.equal(ok(root, 'resume').decisions.in_force.length, 4)
+  for (const root of [a, b, c]) assert.equal(ok(root, 'resume').decisions.in_force.length, 5)
 })
 test('a bundle of a shared memory never enters a project', t => {
   const a = started(t), out = path.join(temporary(t), 'x.json')

@@ -30,11 +30,12 @@ A regular directory named `.mem-cortex` holds a local .gitignore containing a si
 - Reject missing parents and cycles. Tips are all IDs that occur in no parents array. A timestamp never resolves a conflict.
 - Return all tips sorted lexicographically by ID. The base token starts with the comma-joined tip IDs, or the literal `empty`. When decisions are in force, append `~` and the first 16 hex digits of the SHA-256 of their IDs, sorted and comma-joined. A writer that read an outdated decision therefore holds a stale base. Proposals do not change the base.
 - Status is conflict when there are multiple tips or contradictory decisions in force, with the affected areas in conflict_in. Otherwise it is ready when there is a tip, a decision in force or an active task, and empty when there is none. A conflict in decisions alone does not block a snapshot, because refusing it would lose the work. The writer is warned instead.
+- A snapshot older than a decision in force or a revocation may still say the opposite. Name those topics, because the decision applies.
 - Use complete snapshots so a reader can resume from the tips alone. Check remote claims and referenced files independently. Do not fetch or execute a reference automatically.
 - A writer must compare the submitted base with the observed base. Reject stale writes. Reconcile multiple tips explicitly before submitting a combined base. Set parents to all observed tips. Generate a fresh ID, validate and write a unique temporary file, then rename in the same directory.
 - Writers on one machine hold `.mem-cortex/.lock` between the base check and the write, created exclusively and removed afterwards. A lock older than 30 seconds belongs to a crashed writer and may be removed. Writers on different machines can still create siblings. Preserve both and resolve with a subsequent snapshot. There is no automatic conflict resolution.
 - Shared memories have other writers, so compare the decisions in force again after saving. If they changed, tell the writer, and return a base with the digest the writer had read, so that its next handoff needs a new resume.
-- `.mem-cortex/.records` lists the path of every record ever seen, one per line. It is optional. When a listed record is missing, something it replaced may look current again: report a conflict in `missing_records` and do not export. Restoring the record, or the user deleting the list, settles it.
+- `.mem-cortex/.records` lists the path of every record ever seen, one per line. It is optional. When a listed record is missing, something it replaced may look current again: report a conflict in `missing_records` and do not export. A reader may also keep the list outside the folder, to notice that the whole folder was lost or went back to an older copy. Restoring the records, or the user accepting the loss, settles it. Every answer that shows records carries these warnings, and a loss in a linked memory is a conflict in the project.
 - Search across summaries, including old records. A record matches when it contains every whitespace-separated term, ignoring case and diacritics. The CLI returns at most ten matches of each kind sorted by timestamp, each labeled current or historical, with a total that counts every kind.
 
 ## Versions and extensions
@@ -62,7 +63,7 @@ Snapshots describe a moment, so a choice disappears from the tips once a later s
 
 - State is derived, never edited in place. A record listed in any supersedes array is superseded. Otherwise an approved record is in force, and proposed and revoked records keep their status. Reject missing references and cycles.
 - Only decisions in force apply. A proposal supersedes nothing, so it cannot displace an approved decision. To accept one, append an approved record that supersedes the proposal and any decision it replaces. To withdraw one, append a revoked record that supersedes it.
-- A writer may only supersede records on the same topic that are proposed or in force. A decision in force that retired an approved one about another topic came from elsewhere or from an early version: report it as a conflict until the user revokes it or approves it again. It must refuse to approve a decision while another is in force on the same topic, unless that one is superseded. Compare topics ignoring case, diacritics and repeated spaces.
+- A writer may only supersede records on the same topic that are proposed or in force. A decision in force that retired an approved one about another topic came from elsewhere or from an early version: report it as a conflict until the user revokes it, approves it again or accepts it. Look through every record it descends from, and do the same for a current revocation, since a second record could hide the first. The acceptance is kept on the device, outside the folder. It must refuse to approve a decision while another is in force on the same topic, unless that one is superseded. Compare topics ignoring case, diacritics, repeated spaces, invisible characters, compatibility forms (NFKD) and Cyrillic or Greek letters that look Latin.
 - A decision in force that descends from one retired by a current revocation is a conflict: two devices disagreed without knowing it. Settle it by revoking the decision, or by approving a new one that supersedes both it and every revocation involved.
 - Copies merged from elsewhere can still leave several approvals on one topic. Report them as conflicts and let the user choose, in every place that shows the decision, including search. A timestamp never resolves a conflict.
 - Contradictions across different topics are not detected. The ledger takes precedence over the free-text decisions field of a snapshot.
@@ -80,7 +81,11 @@ Snapshots describe a moment, so a choice disappears from the tips once a later s
 
 ## Origin
 
-Approval is only a field in a file, so a downloaded folder may bring false decisions, with or without Git. A memory created on this device keeps a random token in `.mem-cortex/.origin`, and the user's home has a file named after it in `trusted`. When that pair is missing and there are records, readers warn that the memory came from elsewhere until the user trusts it. Never trust it implicitly, and never reuse the token that was there.
+Approval is only a field in a file, so a downloaded folder may bring false decisions, with or without Git. A memory created on this device keeps a random token in `.mem-cortex/.origin`, and the user's home has a file named after it in `trusted`, with `path`, `project`, the `records` this device wrote or imported and the `accepted` decisions. When that pair is missing and there are records, readers warn that the memory came from elsewhere until the user trusts it. Never trust it implicitly, and never reuse the token that was there.
+
+- When the folder at `path` still holds the same token, this one is a copy: treat it as unknown, and neither use nor change the links of the original. When it does not, the memory was moved.
+- An approved or revoked decision that is not in `records` did not come through a writer of this device. Report it as a conflict until the user revokes it, approves it again or trusts the memory. Without a list, start one at the next write.
+- Never export or sync an unknown memory, or one with such decisions.
 
 ## Shared memories
 
@@ -95,8 +100,10 @@ A global memory and one per organization use the same marker and folders as a pr
 
 A bundle is a JSON file with `format` "mem-cortex-bundle", `version` 1, `project` and `records` (handoffs, decisions, tasks). Encrypted bundles hold salt, iv, tag and data in base64: AES-256-GCM, with a key from scrypt (N 65536, r 8, p 1). Imported conversations and links are not included.
 
-- Refuse a bundle from another project unless the user insists. A project without records, conversations, links or joined identities may adopt the identity of the bundle.
-- Say which decisions in force an import replaced, and which records look like they hold a credential.
+- An identity travels with CORTEX.md, so projects made from one template share it. When a bundle and a memory have no record in common, sync refuses until the user imports it once, and an import into a memory with records needs the user to insist.
+- An import may replace a local file that cannot be read with the valid record of the same ID, and keeps the damaged one under another name.
+- Refuse a bundle from another project unless the user insists. A project without records, conversations, links or joined identities may adopt the identity of the bundle, and must say so.
+- Say which decisions came into force with an import, which ones it replaced, and which records look like they hold a credential.
 - Accept only a UUID or null as the project. Two projects without an identity are not the same project.
 - `also` lists other identities of the same memory, kept in `.mem-cortex/.identities`. Memories started apart keep their own and read each other's files. A synced file must name the identity it is stored under. Believe a new identity it claims only if the file of that identity names a known one, or else one altered line would pull another client's memory in. Store the union under every known identity. `scope` names a shared memory. Never import one into a project, or the reverse.
 - When merging with an encrypted copy, refuse an unencrypted one, since anyone could have changed it.

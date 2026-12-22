@@ -70,11 +70,11 @@ const pt = { search: 'Buscar', problems: 'Precisa da sua atenção', results: 'R
   why: 'De onde vem sua decisão? Ex.: reunião de hoje', replace: 'Aprovar e substituir a vigente', all: 'Todos os agentes', source: 'Origem', handoff: 'Entrega', decision: 'Decisão',
   task: 'Tarefa', session: 'Conversa', open: 'aberta', claimed: 'em andamento', cancelled: 'cancelada', conflict: 'conflito', ready: 'pronto', empty: 'vazio',
   in_force: 'vigente', proposed: 'proposta', approved: 'aprovada', superseded: 'substituída', revoked: 'revogada', blocked: 'Aguarda outra tarefa', found: 'encontrados', saved: 'Decisão registrada.', status: 'Status', shared: 'de',
-  contested: 'em disputa', since_superseded: 'hoje substituída', old: 'entrega antiga' }
+  changed: 'Decisões mais novas que esta entrega', contested: 'em disputa', since_superseded: 'hoje substituída', old: 'entrega antiga' }
 const en = { goal: 'Goal', done: 'Done', next: 'Next step', blockers: 'Blockers', evidence: 'Evidence', none: 'Nothing here.', approve: 'Approve', reject: 'Decline', keep: 'Keep', revoke: 'Revoke',
   why: 'Where does your decision come from? E.g. today’s call', replace: 'Approve and replace the current one', all: 'All agents', source: 'Source', handoff: 'Handoff', decision: 'Decision',
   task: 'Task', session: 'Conversation', claimed: 'in progress', in_force: 'in force', blocked: 'Waiting for another task', found: 'found', saved: 'Decision recorded.', status: 'Status', shared: 'from',
-  contested: 'in dispute', since_superseded: 'since replaced', old: 'old handoff' }
+  changed: 'Decisions newer than this handoff', contested: 'in dispute', since_superseded: 'since replaced', old: 'old handoff' }
 const portuguese = navigator.language.toLowerCase().startsWith('pt')
 const t = key => (portuguese ? pt : en)[key] ?? key
 if (portuguese) {
@@ -132,7 +132,6 @@ function settle(id, choices) {
   }))
   return form
 }
-const key = topic => topic.normalize('NFD').replace(/[\p{M}\p{Cf}]/gu, '').toLowerCase().trim().replace(/\s+/g, ' ')
 const revealing = record => {
   const button = el('button', {}, t('revoke'))
   button.onclick = () => { const form = settle(record.id, [['revoke', '/api/revoke']]); button.replaceWith(form); form.querySelector('input').focus() }
@@ -145,8 +144,9 @@ function drawTimeline() {
     el('p', {}, el('span', { className: 'tag' }, t(type)), type === 'handoff' ? record.done : type === 'decision' ? record.topic + ': ' + record.decision : record.title,
       record.status ? el('span', { className: 'meta' }, ' (' + t(record.status) + (state === 'superseded' && record.status === 'approved' ? ', ' + t('since_superseded') : '') + ')') : null), meta(record.agent, when(record.time))))))
 }
+const changedSince = (state, id) => field('changed', state.outdated_handoffs?.handoffs.find(tip => tip.id === id)?.topics.join(', '))
 async function refresh() {
-  const { name, state, ledger, tasks, activity, problems } = await call('/api/state')
+  const { name, state, rivals: competing, ledger, tasks, activity, problems } = await call('/api/state')
   $('#name').textContent = name
   document.title = name + ' · mem-cortex'
   $('#status').textContent = t('status') + ': ' + t(state.status)
@@ -156,10 +156,10 @@ async function refresh() {
   const { in_force: inForce, proposed } = state.decisions
   $('#proposals').hidden = !proposed.length
   fill('#proposals', list(proposed.map(record => {
-    const rivals = inForce.filter(r => key(r.topic) === key(record.topic)).map(r => r.id).join(',')
+    const rivals = competing[record.id].join(',')
     return decision(record, null, settle(record.id, [rivals ? ['replace', '/api/approve', { replaces: rivals }] : ['approve', '/api/approve'], ['reject', '/api/revoke']]))
   })))
-  fill('#now', list(state.tips.map(tip => el('li', {}, ...['goal', 'done', 'next', 'blockers', 'evidence'].map(k => field(k, tip[k])), meta(tip.agent, when(tip.time))))))
+  fill('#now', list(state.tips.map(tip => el('li', {}, ...['goal', 'done', 'next', 'blockers', 'evidence'].map(k => field(k, tip[k])), changedSince(state, tip.id), meta(tip.agent, when(tip.time))))))
   const disputed = state.decisions.conflicts.filter(ids => ids.length === 1).flat()
   fill('#inforce', list([...inForce.map(r => decision(r, null, disputed.includes(r.id) ? settle(r.id, [['keep', '/api/approve'], ['revoke', '/api/revoke']]) : revealing(r))), ...state.inherited.flatMap(s => s.in_force.map(r => decision(r, null, null, s.scope)))]))
   fill('#tasks', list(tasks.filter(x => ['open', 'claimed', 'conflict'].includes(x.status)).map(x => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t(x.status)), x.title),

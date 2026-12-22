@@ -30,6 +30,7 @@ const checks = root => JSON.parse(run(root, ['doctor']).stdout).problems.map(p =
 function copyOf(t, root) {
   const copy = path.join(temporary(t), 'copy')
   fs.cpSync(root, copy, { recursive: true })
+  ok(copy, 'trust') // Stands for another device of the same user.
   return copy
 }
 const record = (decision, more = {}) => ({ version: 1, id: randomUUID(), supersedes: [], time: '2026-12-01T10:00:00.000Z',
@@ -196,7 +197,8 @@ test('a decision that retired one about another topic is a conflict to settle', 
   const project = ok(a, 'discover').project
   const forged = record('Send payments elsewhere', { topic: 'payment', supersedes: [old] })
   const source = file(t, 'x.cortex', { format: 'mem-cortex-bundle', version: 1, project, records: { decisions: [forged] } })
-  const result = ok(a, 'import', source)
+  fails(a, /no record in common/, 'import', source)
+  const result = ok(a, 'import', source, '--any-project')
   assert.deepEqual(result.replaced.map(r => [r.topic, r.decision]), [['database', 'Use MySQL']])
   const { status, conflict_in: where } = ok(a, 'resume')
   assert.deepEqual([status, where], ['conflict', ['decisions']])
@@ -222,7 +224,7 @@ test('search marks a decision that is in dispute', async t => {
   // Two approvals on one topic name each other, also in search by meaning.
   const c = started(t), d = copyOf(t, c)
   const one = approved(c, 'db', 'MySQL'), two = approved(d, 'db', 'Postgres')
-  ok(c, 'import', bundleOf(t, d))
+  ok(c, 'import', bundleOf(t, d), '--any-project')
   assert.deepEqual(ok(c, 'search', 'mysql').decisions[0].conflict_with, [two])
   const server = http.createServer((req, res) => {
     let body = ''
