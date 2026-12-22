@@ -30,6 +30,8 @@ Na raiz do seu projeto, execute `mem-cortex init`. A opção `--agents` acrescen
 
 Em cada nova entrega, use o valor de `base` retornado por `resume` no lugar de `empty`. Os campos obrigatórios são agente (agent), objetivo (goal), progresso (done) e próxima ação (next). Acrescente decisões (decisions), evidências (evidence), impedimentos (blockers) e arquivos (artifacts) quando forem úteis.
 
+O valor de `base` também muda quando uma decisão vigente é trocada. Nesse caso, a entrega é recusada até você ler a memória de novo e conferir o trabalho com a decisão atual.
+
 Se duas versões coexistirem, confira as duas antes de consolidar. A busca pode retornar registros antigos. O campo `current` indica se a versão ainda está na ponta do histórico.
 
 ## Decisões que permanecem

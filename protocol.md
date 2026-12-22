@@ -28,11 +28,12 @@ A regular directory named `.mem-cortex` holds a local .gitignore containing a si
 ## Read and append
 
 - Reject missing parents and cycles. Tips are all IDs that occur in no parents array. A timestamp never resolves a conflict.
-- Return all tips sorted lexicographically by ID. The base token is the comma-joined tip IDs, or the literal `empty`. Status is empty, ready (one tip), or conflict (multiple tips).
+- Return all tips sorted lexicographically by ID. The base token starts with the comma-joined tip IDs, or the literal `empty`. When decisions are in force, append `~` and the first 16 hex digits of the SHA-256 of their IDs, sorted and comma-joined. A writer that read an outdated decision therefore holds a stale base. Proposals do not change the base.
+- Status is conflict when there are multiple tips or contradictory decisions in force, with the affected areas in conflict_in. Otherwise it is ready when there is a tip or a decision in force, and empty when there is neither. A conflict in decisions alone does not block a snapshot, because refusing it would lose the work. The writer is warned instead.
 - Use complete snapshots so a reader can resume from the tips alone. Check remote claims and referenced files independently. Do not fetch or execute a reference automatically.
 - A writer must compare the submitted base with the observed base. Reject stale writes. Reconcile multiple tips explicitly before submitting a combined base. Set parents to all observed tips. Generate a fresh ID, validate and write a unique temporary file, then rename in the same directory.
-- Writers that overlap after the base check may create siblings. Preserve both and resolve with a subsequent snapshot. There is no global lock or automatic conflict resolution.
-- Search across summaries, including old records. A record matches when it contains every whitespace-separated term, ignoring case and diacritics. The CLI returns at most ten matches sorted by timestamp, each labeled current or historical.
+- Writers on one machine hold `.mem-cortex/.lock` between the base check and the write, created exclusively and removed afterwards. A lock older than 30 seconds belongs to a crashed writer and may be removed. Writers on different machines can still create siblings. Preserve both and resolve with a subsequent snapshot. There is no automatic conflict resolution.
+- Search across summaries, including old records. A record matches when it contains every whitespace-separated term, ignoring case and diacritics. The CLI returns at most ten matches of each kind sorted by timestamp, each labeled current or historical, with a total that counts every kind.
 
 ## Decisions
 
@@ -55,7 +56,7 @@ Snapshots describe a moment, so a choice disappears from the tips once a later s
 
 - State is derived, never edited in place. A record listed in any supersedes array is superseded. Otherwise an approved record is in force, and proposed and revoked records keep their status. Reject missing references and cycles.
 - Only decisions in force apply. A proposal supersedes nothing, so it cannot displace an approved decision. To accept one, append an approved record that supersedes the proposal and any decision it replaces. To withdraw one, append a revoked record that supersedes it.
-- A writer may only supersede records that are proposed or in force. It must refuse to approve a decision while another is in force on the same topic, unless that one is superseded. Compare topics ignoring case, diacritics and repeated spaces.
+- A writer may only supersede records on the same topic that are proposed or in force. Readers accept older records that crossed topics. It must refuse to approve a decision while another is in force on the same topic, unless that one is superseded. Compare topics ignoring case, diacritics and repeated spaces.
 - Copies merged from elsewhere can still leave several approvals on one topic. Report them as conflicts and let the user choose. A timestamp never resolves a conflict.
 - Contradictions across different topics are not detected. The ledger takes precedence over the free-text decisions field of a snapshot.
 - Approval is self-reported, like agent names. Mark a decision approved only after the user confirms it. The bundled MCP server can only propose.

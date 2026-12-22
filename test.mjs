@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 
 const cli = fileURLToPath(new URL('./cortex.mjs', import.meta.url))
@@ -176,7 +176,8 @@ test('an approved decision survives later handoffs that omit it', t => {
   ok(a, 'init')
   ok(a, ...choice('database', 'Use MySQL', '--status', 'approved'))
   let base = 'empty'
-  for (const agent of ['one', 'two', 'three']) base = ok(a, ...note(base, agent)).saved
+  base = ok(a, 'resume').base
+  for (const agent of ['one', 'two', 'three']) base = ok(a, ...note(base, agent)).base
   const [held] = ok(a, 'resume').decisions.in_force
   assert.equal(held.decision, 'Use MySQL')
   assert.equal(held.source, 'planning session')
@@ -417,15 +418,113 @@ test('MCP decisions refuse a project whose history is invalid', t => {
   const [, , res] = mcp(a, false, [['cortex_decisions', {}]])
   assert.equal(res.result.isError, true)
 })
-test('an older client is warned on stderr when approved decisions contradict each other', t => {
+test('contradictory decisions change the main status and warn on handoff', t => {
   const a = project(t)
   ok(a, 'init')
   const id = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved')).saved
-  const dir = path.join(a, '.mem-cortex', 'decisions')
-  const other = { ...JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8')), id: randomUUID(), decision: 'Use SQLite' }
-  fs.writeFileSync(path.join(dir, other.id + '.json'), JSON.stringify(other))
-  const call = base => ({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'cortex_handoff',
-    arguments: { base, agent: 'one', goal: 'g', done: 'd', next: 'n' } } })
-  const { stderr } = wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, call('empty')], { write: true })
-  assert.match(stderr, /decisions conflict on 1 topic/)
+  copyDecision(a, id, { decision: 'Use SQLite' })
+  const state = ok(a, 'resume')
+  assert.equal(state.status, 'conflict')
+  assert.deepEqual(state.conflict_in, ['decisions'])
+  // The work is still recorded. Refusing it would lose the handoff.
+  const [, , res] = mcp(a, true, [['cortex_handoff', { base: state.base, agent: 'one', goal: 'g', done: 'd', next: 'n' }]])
+  const saved = JSON.parse(res.result.content[0].text)
+  assert.equal(saved.status, 'conflict')
+  assert.match(saved.warning, /decisions/)
+})
+function copyDecision(root, id, changes) {
+  const dir = path.join(root, '.mem-cortex', 'decisions')
+  const record = { ...JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8')), id: randomUUID(), ...changes }
+  fs.writeFileSync(path.join(dir, record.id + '.json'), JSON.stringify(record))
+  return record.id
+}
+test('a handoff is refused when a decision in force changed after the agent read it', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const old = ok(a, ...choice('database', 'Use SQLite', '--status', 'approved')).saved
+  const { base } = ok(a, 'resume')
+  ok(a, ...choice('database', 'Use MySQL', '--status', 'approved', '--supersedes', old))
+  fails(a, /decisions in force changed/i, ...note(base))
+  ok(a, ...note(ok(a, 'resume').base))
+})
+test('a new proposal does not invalidate work in progress', t => {
+  const a = project(t)
+  ok(a, 'init')
+  ok(a, ...choice('database', 'Use SQLite', '--status', 'approved'))
+  const { base } = ok(a, 'resume')
+  ok(a, ...choice('database', 'Use MySQL'))
+  ok(a, ...note(base))
+})
+test('a decision can only replace or revoke one on the same topic', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const old = ok(a, ...choice('database', 'Use MySQL', '--status', 'approved')).saved
+  for (const status of ['approved', 'revoked']) {
+    fails(a, /same topic/, ...choice('language', 'Portuguese', '--status', status, '--supersedes', old))
+  }
+  assert.equal(ok(a, 'resume').decisions.in_force[0].id, old)
+})
+test('search totals include decisions', t => {
+  const a = project(t)
+  ok(a, 'init')
+  ok(a, ...choice('database', 'Use MySQL', '--status', 'approved'))
+  const { total, handoffs_total, decisions_total } = ok(a, 'search', 'mysql')
+  assert.deepEqual({ total, handoffs_total, decisions_total }, { total: 1, handoffs_total: 0, decisions_total: 1 })
+})
+test('a project with decisions but no handoffs is not reported as empty', t => {
+  const a = project(t)
+  ok(a, 'init')
+  assert.equal(ok(a, 'resume').status, 'empty')
+  ok(a, ...choice('database', 'Use MySQL', '--status', 'approved'))
+  assert.equal(ok(a, 'resume').status, 'ready')
+})
+test('a refused initialize does not open the session', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const bad = { ...envelope, 'io.modelcontextprotocol/protocolVersion': '1900-01-01' }
+  const { replies } = wire(a, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { _meta: bad } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' }])
+  assert.equal(replies[0].error.code, -32022)
+  assert.equal(replies[1].error.code, -32002)
+})
+test('simultaneous writers on one machine leave a single history', async t => {
+  const a = project(t)
+  ok(a, 'init')
+  const results = await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise(done => {
+    execFile(process.execPath, [cli, ...note('empty', 'w' + i)], { cwd: a }, error => done(!error))
+  })))
+  assert.equal(results.filter(Boolean).length, 1)
+  assert.equal(ok(a, 'resume').status, 'ready')
+})
+test('a lock left by a crashed writer does not block the project forever', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const lock = path.join(a, '.mem-cortex', '.lock')
+  fs.writeFileSync(lock, 'crashed')
+  const past = new Date(Date.now() - 3600000)
+  fs.utimesSync(lock, past, past)
+  ok(a, ...note('empty'))
+  assert.equal(fs.existsSync(lock), false)
+})
+test('a very long history still loads', t => {
+  const a = project(t)
+  ok(a, 'init')
+  let parents = []
+  for (let i = 0; i < 12000; i++) {
+    const id = randomUUID()
+    fs.writeFileSync(path.join(a, '.mem-cortex', id + '.json'), JSON.stringify({ version: 1, id, parents,
+      time: new Date(1.7e12 + i).toISOString(), agent: 'a', goal: 'g', done: 'd', next: 'n' }))
+    parents = [id]
+  }
+  assert.equal(ok(a, 'resume').base, parents[0])
+})
+test('obvious credentials are refused without echoing them', t => {
+  const a = project(t)
+  ok(a, 'init')
+  const secret = 'ghp_' + 'a1B2'.repeat(9)
+  const res = run(a, ['handoff', '--base', 'empty', '--agent', 'x', '--goal', 'g', '--done', 'token ' + secret, '--next', 'n'])
+  assert.equal(res.status, 1)
+  assert.match(res.stderr, /credential/i)
+  assert.ok(!res.stderr.includes(secret))
+  assert.equal(ok(a, 'resume').status, 'empty')
 })
