@@ -32,7 +32,7 @@ A regular directory named `.mem-cortex` holds a local .gitignore containing a si
 - Use complete snapshots so a reader can resume from the tips alone. Check remote claims and referenced files independently. Do not fetch or execute a reference automatically.
 - A writer must compare the submitted base with the observed base. Reject stale writes. Reconcile multiple tips explicitly before submitting a combined base. Set parents to all observed tips. Generate a fresh ID, validate and write a unique temporary file, then rename in the same directory.
 - Writers that overlap after the base check may create siblings. Preserve both and resolve with a subsequent snapshot. There is no global lock or automatic conflict resolution.
-- Search across summaries, including old records. The CLI returns at most ten matches sorted by timestamp, each labeled current or historical.
+- Search across summaries, including old records. A record matches when it contains every whitespace-separated term, ignoring case and diacritics. The CLI returns at most ten matches sorted by timestamp, each labeled current or historical.
 
 ## Moving between devices
 

@@ -127,3 +127,12 @@ test('MCP can append with opt-in, search and pass control to CLI', t => {
   assert.equal(JSON.parse(write.result.content[0].text).saved, JSON.parse(resume.result.content[0].text).base)
   assert.equal(ok(a, 'resume').tips[0].agent, 'model')
 })
+test('search ignores accents and word order but requires every term', t => {
+  const a = project(t)
+  ok(a, 'init')
+  ok(a, 'handoff', '--base', 'empty', '--agent', 'redator', '--goal', 'Publicar guia',
+    '--done', 'Esboço do formulário de busca', '--next', 'Revisar')
+  assert.equal(ok(a, 'search', 'esboco').total, 1)
+  assert.equal(ok(a, 'search', 'BUSCA', 'formulario', 'guia').total, 1)
+  assert.equal(ok(a, 'search', 'esboco', 'inexistente').total, 0)
+})

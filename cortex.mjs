@@ -20,6 +20,7 @@ If unable to save, give the user a summary and say it was not saved.
 `
 const fields = ['agent', 'goal', 'done', 'next', 'decisions', 'evidence', 'blockers', 'artifacts']
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false })
 function check(ok, reason) {
   if (!ok) throw new Error(reason)
@@ -136,9 +137,12 @@ function execute(root, command, args) {
   const { state, records } = load(root)
   if (command === 'resume') return state
   check(command === 'search' && typeof args.query === 'string' && args.query.trim(), 'Provide a search term')
-  const query = args.query.toLowerCase()
-  const found = [...records.values()].reverse().filter(r =>
-    fields.some(k => r[k]?.toLowerCase().includes(query)))
+  const terms = fold(args.query).trim().split(/\s+/)
+  const matches = (r, keys) => {
+    const text = fold(keys.map(k => r[k] ?? '').join('\n'))
+    return terms.every(term => text.includes(term))
+  }
+  const found = [...records.values()].reverse().filter(r => matches(r, fields))
   return { total: found.length, hits: found.sort((a, b) => b.time.localeCompare(a.time))
     .slice(0, 10).map(record => ({ current: state.tips.includes(record), record })) }
 }
