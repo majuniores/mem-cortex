@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mem-cortex</title>
+<style nonce="NONCE">
+:root { color-scheme: light dark; --bg: light-dark(#f6f7f5, #14181a); --surface: light-dark(#fff, #1c2225); --text: light-dark(#1b2326, #e6eaea);
+  --muted: light-dark(#5b676b, #9aa7ab); --line: light-dark(#dde2df, #2d3639); --accent: light-dark(#0b6b5d, #5cc9b5); --on-accent: light-dark(#fff, #0d1f1c);
+  --warn: light-dark(#8a4b00, #f0b866); --warn-bg: light-dark(#fdf3e2, #2f2616); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main, header > div { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+header { background: var(--surface); border-bottom: 1px solid var(--line); }
+header > div { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding-block: 16px; }
+h1 { font-size: 1.25rem; margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: 1.05rem; margin: 0 0 12px; }
+form { display: flex; gap: 8px; }
+#search { margin-left: auto; flex: 0 1 380px; min-width: 0; max-width: 100%; }
+li > button { margin-top: 8px; }
+input, button, select { font: inherit; color: inherit; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); padding: 0 12px; }
+input { flex: 1; min-width: 0; }
+button { cursor: pointer; white-space: nowrap; }
+button.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { padding-block: 24px 64px; display: grid; gap: 32px; }
+.columns { display: grid; gap: 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+section { min-width: 0; }
+ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+li { padding: 12px 16px; overflow-wrap: anywhere; }
+li + li { border-top: 1px solid var(--line); }
+li p { margin: 0; white-space: pre-wrap; }
+.meta { color: var(--muted); font-size: .875rem; }
+.label { font-weight: 600; }
+.tag { font-size: .8125rem; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; margin-right: 6px; color: var(--muted); }
+.warning { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 12px 16px; margin: 0; }
+.warning li { padding: 4px 0; border: 0; }
+.warning ul { background: none; border: 0; }
+.empty { color: var(--muted); margin: 0; }
+li form { margin-top: 10px; flex-wrap: wrap; }
+li form input { flex: 1 1 220px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.head h2 { margin: 0; }
+#message:empty { display: none; }
+</style>
+</head>
+<body>
+<header><div>
+  <div><h1 id="name">mem-cortex</h1><div class="meta" id="status"></div></div>
+  <form id="search" role="search"><input id="query" type="search" aria-label="Search"><button data-t="search">Search</button></form>
+</div></header>
+<main>
+  <p class="warning" id="message" role="status"></p>
+  <div class="warning" id="problems" hidden><h2 data-t="problems">Needs your attention</h2><ul></ul></div>
+  <section id="results" hidden><div class="head"><h2 data-t="results">Search results</h2><button id="close" data-t="close">Close results</button></div><div></div></section>
+  <section id="proposals"><h2 data-t="proposals">Waiting for your approval</h2><div></div></section>
+  <div class="columns">
+    <section id="now"><h2 data-t="now">Where the work stands</h2><div></div></section>
+    <section id="inforce"><h2 data-t="inforce">Decisions in force</h2><div></div></section>
+    <section id="tasks"><h2 data-t="tasks">Open tasks</h2><div></div></section>
+    <section id="past"><h2 data-t="past">Retired decisions</h2><div></div></section>
+  </div>
+  <section id="timeline"><div class="head"><h2 data-t="timeline">Activity in the last year</h2><select id="agent" aria-label="Agent"></select></div><div></div></section>
+</main>
+<script nonce="NONCE">
+const pt = { search: 'Buscar', problems: 'Precisa da sua atenção', results: 'Resultados da busca', close: 'Fechar resultados', proposals: 'Aguardando sua aprovação',
+  now: 'Situação atual', inforce: 'Decisões vigentes', tasks: 'Tarefas abertas', past: 'Decisões encerradas', timeline: 'Atividade no último ano', goal: 'Objetivo',
+  done: 'Feito', next: 'Próximo passo', blockers: 'Impedimentos', evidence: 'Evidências', none: 'Nada por aqui.', approve: 'Aprovar', reject: 'Recusar', keep: 'Manter', revoke: 'Revogar',
+  why: 'De onde vem sua decisão? Ex.: reunião de hoje', replace: 'Aprovar e substituir a vigente', all: 'Todos os agentes', source: 'Origem', handoff: 'Entrega', decision: 'Decisão',
+  task: 'Tarefa', session: 'Conversa', open: 'aberta', claimed: 'em andamento', cancelled: 'cancelada', conflict: 'conflito', ready: 'pronto', empty: 'vazio',
+  in_force: 'vigente', proposed: 'proposta', approved: 'aprovada', superseded: 'substituída', revoked: 'revogada', blocked: 'Aguarda outra tarefa', found: 'encontrados', saved: 'Decisão registrada.', status: 'Status', shared: 'de' }
+const en = { goal: 'Goal', done: 'Done', next: 'Next step', blockers: 'Blockers', evidence: 'Evidence', none: 'Nothing here.', approve: 'Approve', reject: 'Decline', keep: 'Keep', revoke: 'Revoke',
+  why: 'Where does your decision come from? E.g. today’s call', replace: 'Approve and replace the current one', all: 'All agents', source: 'Source', handoff: 'Handoff', decision: 'Decision',
+  task: 'Task', session: 'Conversation', claimed: 'in progress', in_force: 'in force', blocked: 'Waiting for another task', found: 'found', saved: 'Decision recorded.', status: 'Status', shared: 'from' }
+const portuguese = navigator.language.toLowerCase().startsWith('pt')
+const t = key => (portuguese ? pt : en)[key] ?? key
+if (portuguese) {
+  document.documentElement.lang = 'pt-BR'
+  for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t)
+  document.querySelector('#query').setAttribute('aria-label', 'Buscar')
+  document.querySelector('#agent').setAttribute('aria-label', 'Agente')
+}
+const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? ''
+const $ = selector => document.querySelector(selector)
+// Records are untrusted, so they only ever become text.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children.filter(child => child !== null && child !== undefined && child !== ''))
+  return node
+}
+const when = time => time ? new Date(time).toLocaleString(portuguese ? 'pt-BR' : undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''
+const meta = (...parts) => el('p', { className: 'meta' }, parts.filter(Boolean).join(' · '))
+const list = items => items.length ? el('ul', {}, ...items) : el('p', { className: 'empty' }, t('none'))
+const fill = (selector, content) => $(selector + ' > div:last-child').replaceChildren(content)
+const field = (key, value) => value ? el('p', {}, el('span', { className: 'label' }, t(key) + ': '), value) : null
+async function call(route, body) {
+  const res = await fetch(route, { method: body ? 'POST' : 'GET', headers: { 'x-mem-cortex-token': token, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error)
+  return data
+}
+const attempt = work => work().catch(error => { $('#message').textContent = error.message })
+function decision(record, state, actions, scope) {
+  return el('li', {}, el('p', {}, state ? el('span', { className: 'tag' }, t(state)) : null, el('span', { className: 'label' }, record.topic + ': '), record.decision),
+    meta(scope && t('shared') + ' ' + scope, record.source && t('source') + ': ' + record.source, record.agent, when(record.time)), record.reason ? el('p', {}, record.reason) : null, actions)
+}
+function settle(id, choices) {
+  const input = el('input', { required: true, maxLength: 500, placeholder: t('why') })
+  input.setAttribute('aria-label', t('why'))
+  const form = el('form', {}, input, ...choices.map(([key, route, extra], i) => {
+    const button = el('button', { className: i ? '' : 'main' }, t(key))
+    button.onclick = event => {
+      event.preventDefault()
+      if (!form.reportValidity()) return
+      attempt(async () => {
+        await call(route, { id, source: input.value, ...extra })
+        await refresh()
+        $('#message').textContent = t('saved')
+      })
+    }
+    return button
+  }))
+  return form
+}
+const key = topic => topic.normalize('NFD').replace(/[\p{M}\p{Cf}]/gu, '').toLowerCase().trim().replace(/\s+/g, ' ')
+const revealing = record => {
+  const button = el('button', {}, t('revoke'))
+  button.onclick = () => { const form = settle(record.id, [['revoke', '/api/revoke']]); button.replaceWith(form); form.querySelector('input').focus() }
+  return button
+}
+let events = []
+function drawTimeline() {
+  const agent = $('#agent').value
+  fill('#timeline', list(events.filter(e => !agent || e.record.agent === agent).slice(0, 100).map(({ type, record }) => el('li', {},
+    el('p', {}, el('span', { className: 'tag' }, t(type)), type === 'handoff' ? record.done : type === 'decision' ? record.topic + ': ' + record.decision : record.title,
+      record.status ? el('span', { className: 'meta' }, ' (' + t(record.status) + ')') : null), meta(record.agent, when(record.time))))))
+}
+async function refresh() {
+  const { name, state, ledger, tasks, activity, problems } = await call('/api/state')
+  $('#name').textContent = name
+  document.title = name + ' · mem-cortex'
+  $('#status').textContent = t('status') + ': ' + t(state.status)
+  $('#message').textContent = ''
+  $('#problems').hidden = !problems.length
+  $('#problems ul').replaceChildren(...problems.map(p => el('li', {}, p.message)))
+  const { in_force: inForce, proposed } = state.decisions
+  $('#proposals').hidden = !proposed.length
+  fill('#proposals', list(proposed.map(record => {
+    const rivals = inForce.filter(r => key(r.topic) === key(record.topic)).map(r => r.id).join(',')
+    return decision(record, null, settle(record.id, [rivals ? ['replace', '/api/approve', { replaces: rivals }] : ['approve', '/api/approve'], ['reject', '/api/revoke']]))
+  })))
+  fill('#now', list(state.tips.map(tip => el('li', {}, ...['goal', 'done', 'next', 'blockers', 'evidence'].map(k => field(k, tip[k])), meta(tip.agent, when(tip.time))))))
+  const disputed = state.decisions.conflicts.filter(ids => ids.length === 1).flat()
+  fill('#inforce', list([...inForce.map(r => decision(r, null, disputed.includes(r.id) ? settle(r.id, [['keep', '/api/approve'], ['revoke', '/api/revoke']]) : revealing(r))), ...state.inherited.flatMap(s => s.in_force.map(r => decision(r, null, null, s.scope)))]))
+  fill('#tasks', list(tasks.filter(x => ['open', 'claimed', 'conflict'].includes(x.status)).map(x => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t(x.status)), x.title),
+    meta(x.assignee ?? x.agent, x.files?.join(', '), x.blocked_by && t('blocked'), when(x.updated))))))
+  const past = ledger.filter(d => ['superseded', 'revoked'].includes(d.state) && d.record.status !== 'proposed')
+  $('#past').hidden = !past.length
+  fill('#past', list(past.map(d => decision(d.record, d.state))))
+  events = activity.entries
+  const chosen = $('#agent').value
+  $('#agent').replaceChildren(el('option', { value: '' }, t('all')), ...Object.keys(activity.agents).map(a => el('option', { value: a }, a)))
+  $('#agent').value = Object.hasOwn(activity.agents, chosen) ? chosen : ''
+  drawTimeline()
+}
+$('#agent').onchange = drawTimeline
+$('#close').onclick = () => { $('#results').hidden = true; $('#query').value = '' }
+$('#search').onsubmit = event => {
+  event.preventDefault()
+  attempt(async () => {
+    const found = await call('/api/search?q=' + encodeURIComponent($('#query').value))
+    $('#results').hidden = false
+    fill('#results', list([...found.decisions.map(d => decision(d.record, d.state, null, d.scope)),
+      ...found.hits.map(h => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t('handoff')), h.record.done), meta(h.record.agent, when(h.record.time)))),
+      ...found.tasks.map(x => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t('task')), x.title), meta(t(x.status), x.agent))),
+      ...found.sessions.map(s => el('li', {}, el('p', {}, el('span', { className: 'tag' }, t('session')), s.title), ...s.excerpts.map(e => el('p', {}, '“' + e.text + '”')), meta(s.source, when(s.updated))))]))
+  })
+}
+attempt(refresh)
+</script>
+</body>
+</html>
