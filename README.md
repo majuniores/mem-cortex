@@ -11,31 +11,37 @@ A local memory for any folder, shared by every AI you use. One agent records wha
 You need Node.js 22 or newer. Download this repository, open a terminal in the extracted folder and run `npm link`. Then, in the folder of your project:
 
 ```sh
-mem-cortex bootstrap
+mem-cortex connect --write
 ```
 
-This creates `CORTEX.md` and a private `.mem-cortex` folder, adds a short instruction to `AGENTS.md` and `CLAUDE.md`, and prints MCP settings. It leaves application settings untouched. Review changed files before committing. Use `init` for just the marker and memory directory.
+This creates `CORTEX.md` and a private `.mem-cortex` folder, adds a short instruction to `AGENTS.md` and `CLAUDE.md`, and registers the project in the applications installed on this computer: Claude Code, Claude Desktop, Codex, ChatGPT Desktop and Google Antigravity. Review changed files before committing. Omit `--write` for read-only access.
 
 Without a global installation, use `node /absolute/path/to/cortex.mjs` instead of `mem-cortex`.
 
-### Share a local project across clients
+### Share a local project across applications
 
-Run this once in the trusted project root. Omit `--write` for read-only access.
+`connect` first starts the server and checks that it answers for this project. Then it adds one entry to each application and leaves everything else as it was. The previous file stays beside it, ending in `.mem-cortex-backup`. It may hold the same passwords as the original. A file it cannot edit safely is not changed, and the answer says what to do.
+
+| Application | Where the entry goes |
+| --- | --- |
+| Claude Code (`claude-code`) | The local settings of this folder, through the `claude` command. Open Claude Code in the same folder. |
+| Claude Desktop (`claude-desktop`) | `claude_desktop_config.json`, also in the packaged version for Windows. |
+| [Codex and ChatGPT Desktop](https://developers.openai.com/codex/mcp/) (`codex`, `chatgpt-desktop`) | `~/.codex/config.toml`, which both read. In ChatGPT Desktop, use a local thread. Web chats cannot start this server. |
+| [Google Antigravity](https://antigravity.google/docs/mcp) (`antigravity`) | `~/.gemini/config/mcp_config.json`, which the application, the IDE and `agy` share. |
+
+Quit the applications completely, not just the window, and open them again. Ask each one to call `cortex_resume` and compare `project.path`. Then have one record a handoff and ask another to resume.
 
 ```sh
-mem-cortex bootstrap --client all --write
+mem-cortex connect --check
+mem-cortex connect --write --client antigravity
+mem-cortex disconnect
 ```
 
-Copy the relevant sections. Preserve existing servers and replace any previous entry with the same name. For just one format, replace `all` with a client name below.
+`--check` changes nothing and says which applications are connected. `--client` chooses one, even if it was not found. `disconnect` removes the entries and keeps the memory. Run `connect` again after moving the project, mem-cortex or Node.js. Claude Desktop may write its file again when it closes, so if the entry disappears, quit it, run `connect` and then open it. Applications on Windows need `connect` to run on Windows, not inside WSL.
 
-| Client | Where to use the output |
-| --- | --- |
-| Claude Desktop (`claude-desktop`) | In Settings → Developer → Edit Config, merge the server under `mcpServers` in `claude_desktop_config.json`. |
-| [Google Antigravity](https://antigravity.google/docs/mcp) (`antigravity`) | Open the config file from MCP Servers and merge the same JSON entry under `mcpServers` in `mcp_config.json`. Cursor and LM Studio use the same format. |
-| [Codex and ChatGPT Desktop](https://developers.openai.com/codex/mcp/) (`codex`, `chatgpt-desktop`) | Add the TOML section once in `~/.codex/config.toml` on their shared local Codex host. Use a local thread. Web chats cannot launch this process. |
-| Claude Code (`claude-code`) | Run the printed command in the same project folder. Check the connection with `claude mcp list`. |
+Desktop applications see every project you connect, each under its own name. Connected models may receive what they read.
 
-Restart the clients. Ask each to call `cortex_resume` and compare `project.id` and `project.path`. With writes enabled, have one client record a test handoff using the returned `base` and ask another to resume. If the base changed, read the latest work before retrying. If a client lacks local MCP, review `mem-cortex resume` and share only the necessary details manually. Connected models may receive what they read. Keep these machine-specific settings out of Git.
+To edit the settings yourself, or to use Cursor and LM Studio, `mem-cortex bootstrap --client all --write` prints the entry in each format and leaves application settings untouched. If an application lacks local MCP, review `mem-cortex resume` and share only the necessary details manually. Keep these machine-specific settings out of Git.
 
 ## Hand off work
 
@@ -114,7 +120,7 @@ On a second device, run `init` in the project and `import` the file once. After 
 
 If something looks wrong, `mem-cortex doctor` explains it without changing anything. If records disappear, `resume` reports it, because an older decision may look current again. That includes the whole folder, which `git clean -fdx` deletes, and an old copy of it put back. `import` or `sync` brings them back and also repairs a damaged record. A record whose text changed after it was saved is reported too. `mem-cortex trust --preview` shows what you would accept, which is everything in a memory nobody reviewed here, `mem-cortex trust` accepts it all, and `mem-cortex trust ID` accepts one record. If a record in the middle of a history is gone for good, `trust` puts a stand-in in its place, and what that record had replaced shows up as a conflict for you to settle. While decisions are missing, nothing can be approved or revoked. `init --refresh` updates an older `CORTEX.md` and keeps the previous ones in `.mem-cortex`.
 
-On Windows, `doctor` checks the memory directory for broad read grants to Everyone, Authenticated Users and Users. Review inherited permissions in Properties → Security. This check cannot determine effective access for every file or account. If the Claude Code command cannot be quoted safely for both Windows shells, use `bootstrap` without a client for JSON settings. Avoid Windows device names when creating organizations.
+On Windows, `doctor` checks the memory directory for broad read grants to Everyone, Authenticated Users and Users. Review inherited permissions in Properties → Security. This check cannot determine effective access for every file or account. If the Claude Code command cannot be quoted safely for the Windows shells, use `bootstrap` without a client for JSON settings. Avoid Windows device names when creating organizations.
 
 For policy references, write `password policy 2024`. A label followed by a colon and a password-like value is ambiguous and may be blocked. If a lock contains unexpected files, stop all writers and move the lock to a private backup before retrying.
 
@@ -133,7 +139,7 @@ If older topic comparison grouped decisions now considered distinct, `resume` li
 
 ## MCP
 
-`bootstrap` prints the configuration. The server is `node /absolute/path/to/cortex.mjs mcp /absolute/path/to/project`, one per trusted project.
+`connect` registers the server and `bootstrap` prints its configuration. The server is `node /absolute/path/to/cortex.mjs mcp /absolute/path/to/project`, one per trusted project.
 
 - Always: `cortex_resume`, `cortex_search`, `cortex_decisions`, `cortex_activity`, `cortex_tasks`.
 - With `--write`: `cortex_handoff`, `cortex_propose`, `cortex_task_add`, `cortex_task_update`.

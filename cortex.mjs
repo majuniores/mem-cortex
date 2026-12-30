@@ -6,6 +6,7 @@ import { bootstrap, CLIENTS } from './lib/bootstrap.mjs'
 import { fit } from './lib/budget.mjs'
 import { exportTo, importFrom, sync } from './lib/bundle.mjs'
 import { importChats } from './lib/chats.mjs'
+import { connect, CONNECTS, disconnect } from './lib/connect.mjs'
 import { doctor } from './lib/doctor.mjs'
 import { link, readLinks, unlink } from './lib/links.mjs'
 import { serve } from './lib/mcp.mjs'
@@ -17,13 +18,19 @@ import { check } from './lib/store.mjs'
 import { addTask, updateTask } from './lib/tasks.mjs'
 import { accept } from './lib/trust.mjs'
 
+const self = fs.realpathSync(fileURLToPath(import.meta.url))
+
 // Each command lists its usage, how many plain words it takes and its switches.
 // Everything else on the line must be --field value.
 const commands = {
   init: { usage: 'init [--agents] [--refresh] [--new-identity] [--scope global|org:NAME]', flags: ['agents', 'refresh', 'new-identity'], rootless: true,
     run: (_, __, { scope, ...rest }) => init({ scope, ...only(rest, ['agents', 'refresh', 'new-identity']) }) },
   bootstrap: { usage: `bootstrap [--write] [--client ${CLIENTS.join('|')}]`, flags: ['write'], rootless: true,
-    run: (_, __, rest) => bootstrap(fs.realpathSync(fileURLToPath(import.meta.url)), only(rest, ['write', 'client'])) },
+    run: (_, __, rest) => bootstrap(self, only(rest, ['write', 'client'])) },
+  connect: { usage: `connect [--write | --check] [--client ${CONNECTS.join('|')}]`, flags: ['write', 'check'], rootless: true,
+    run: (_, __, rest) => report(connect(self, only(rest, ['write', 'check', 'client']))) },
+  disconnect: { usage: `disconnect [--client ${CONNECTS.join('|')}]`, rootless: true,
+    run: (_, __, rest) => report(disconnect(self, only(rest, ['client']))) },
   discover: { usage: 'discover', rootless: true, run(_, __, options) {
     only(options, [])
     const root = discover()
@@ -57,11 +64,7 @@ const commands = {
   unlink: { usage: 'unlink global|org:NAME', words: 1, run: (root, [scope], rest) => only(rest, []) && unlink(root, scope) },
   links: { usage: 'links', run: (root, _, rest) => only(rest, []) && { links: readLinks(root) } },
   trust: { usage: 'trust [ID,ID] [--preview | --confirm REVISION]', words: [0, 1], flags: ['preview'], run: (root, [ids], rest) => accept(root, ids, only(rest, ['preview', 'confirm'])) },
-  doctor: { usage: 'doctor', run(root, _, rest) {
-    const result = only(rest, []) && doctor(root)
-    if (!result.ok) process.exitCode = 1
-    return result
-  } },
+  doctor: { usage: 'doctor', run: (root, _, rest) => only(rest, []) && report(doctor(root)) },
   'import-chats': { usage: 'import-chats conversations.json --match WORDS | --ids ID,ID | --all [--preview]', words: 1, flags: ['all', 'preview'],
     run: (root, [file], rest) => importChats(root, file, only(rest, ['match', 'ids', 'all', 'preview'])) },
   panel: { usage: 'panel [--port NUMBER]', run: (root, _, rest) => openPanel(root, only(rest, ['port'])) },
@@ -73,6 +76,11 @@ const commands = {
 const usage = [...Object.values(commands).map(c => 'mem-cortex ' + c.usage), 'mem-cortex mcp /absolute/project/path [--write]',
   'Commands that read or write a memory also accept --scope global|org:NAME']
 
+// Scripts can tell from the exit code that something needs attention.
+function report(result) {
+  if (!result.ok) process.exitCode = 1
+  return result
+}
 function only(options, allowed) {
   const extra = Object.keys(options).find(key => !allowed.includes(key))
   check(!extra, 'Unknown option --' + extra)
