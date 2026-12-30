@@ -235,6 +235,20 @@ test('each system keeps the settings in its own place', t => {
   assert.deepEqual(find('win32', 'claude-desktop'), { found: true, files: [path.join(own, config)] })
   fs.mkdirSync(path.join(env.APPDATA, 'Claude'), { recursive: true })
   assert.deepEqual(find('win32', 'claude-desktop').files, [path.join(env.APPDATA, 'Claude', config), path.join(own, config)])
+  // Since 3.1623 it moves to a folder of its own and leaves a marker in the old one.
+  const moved = path.join(env.LOCALAPPDATA, 'Claude-Data', 'claude_abc123')
+  fs.rmSync(path.join(env.APPDATA, 'Claude'), { recursive: true })
+  fs.writeFileSync(path.join(own, '.user-data-left.claude_abc123'), '')
+  assert.deepEqual(find('win32', 'claude-desktop'), { found: true, files: [path.join(moved, config)] })
+  fs.mkdirSync(moved, { recursive: true })
+  assert.deepEqual(find('win32', 'claude-desktop'), { found: true, files: [path.join(moved, config)] })
+  // The folder may exist before the move, or the data may have come back.
+  fs.writeFileSync(path.join(own, '.user-data-back'), '')
+  assert.deepEqual(find('win32', 'claude-desktop').files, [path.join(moved, config), path.join(own, config)])
+  // The one from the Microsoft Store has a longer name.
+  const store = path.join(env.LOCALAPPDATA, 'Packages', 'AnthropicPBC.Claude_def456', 'LocalCache', 'Roaming', 'Claude')
+  fs.mkdirSync(store, { recursive: true })
+  assert.ok(find('win32', 'claude-desktop').files.includes(path.join(store, config)))
   assert.deepEqual(find('linux', 'codex', { CODEX_HOME: path.join(home, 'cx') }).files, [path.join(home, 'cx', 'config.toml')])
   // Older versions of Antigravity only read the old place.
   const old = path.join(home, '.gemini', 'antigravity')
