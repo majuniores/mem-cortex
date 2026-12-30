@@ -14,9 +14,28 @@ You need Node.js 22 or newer. Download this repository, open a terminal in the e
 mem-cortex bootstrap
 ```
 
-This creates `CORTEX.md` and a private `.mem-cortex` folder, adds a short instruction to `AGENTS.md` and `CLAUDE.md`, and prints the settings to paste into Claude Desktop, Cursor, LM Studio, Codex or Claude Code. For Codex and Claude Code, add `--client codex` or `--client claude-code`. It never edits those applications. Add `--write` to let connected clients record their work. Review the changed files before committing them. `init` does only the first step.
+This creates `CORTEX.md` and a private `.mem-cortex` folder, adds a short instruction to `AGENTS.md` and `CLAUDE.md`, and prints MCP settings. It leaves application settings untouched. Review changed files before committing. Use `init` for just the marker and memory directory.
 
 Without a global installation, use `node /absolute/path/to/cortex.mjs` instead of `mem-cortex`.
+
+### Share a local project across clients
+
+Run this once in the trusted project root. Omit `--write` for read-only access.
+
+```sh
+mem-cortex bootstrap --client all --write
+```
+
+Copy the relevant sections. Preserve existing servers and replace any previous entry with the same name. For just one format, replace `all` with a client name below.
+
+| Client | Where to use the output |
+| --- | --- |
+| Claude Desktop (`claude-desktop`) | In Settings → Developer → Edit Config, merge the server under `mcpServers` in `claude_desktop_config.json`. |
+| [Google Antigravity](https://antigravity.google/docs/mcp) (`antigravity`) | Open the config file from MCP Servers and merge the same JSON entry under `mcpServers` in `mcp_config.json`. Cursor and LM Studio use the same format. |
+| [Codex and ChatGPT Desktop](https://developers.openai.com/codex/mcp/) (`codex`, `chatgpt-desktop`) | Add the TOML section once in `~/.codex/config.toml` on their shared local Codex host. Use a local thread. Web chats cannot launch this process. |
+| Claude Code (`claude-code`) | Run the printed command in the same project folder. Check the connection with `claude mcp list`. |
+
+Restart the clients. Ask each to call `cortex_resume` and compare `project.id` and `project.path`. With writes enabled, have one client record a test handoff using the returned `base` and ask another to resume. If the base changed, read the latest work before retrying. If a client lacks local MCP, review `mem-cortex resume` and share only the necessary details manually. Connected models may receive what they read. Keep these machine-specific settings out of Git.
 
 ## Hand off work
 
