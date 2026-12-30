@@ -14,9 +14,28 @@ Você precisa do Node.js 22 ou superior. Baixe este repositório, abra o termina
 mem-cortex bootstrap
 ```
 
-O comando cria o `CORTEX.md` e a pasta privada `.mem-cortex`, acrescenta uma instrução curta a `AGENTS.md` e `CLAUDE.md` e mostra a configuração para colar no Claude Desktop, Cursor, LM Studio, Codex ou Claude Code. Para o Codex e o Claude Code, acrescente `--client codex` ou `--client claude-code`. Ele nunca altera esses aplicativos. Use `--write` para que os aplicativos conectados possam registrar o trabalho. Confira os arquivos alterados antes do commit. O `init` faz apenas a primeira parte.
+O comando cria o `CORTEX.md` e a pasta privada `.mem-cortex`, acrescenta uma instrução a `AGENTS.md` e `CLAUDE.md` e mostra as configurações MCP. Ele preserva as configurações dos aplicativos. Confira os arquivos alterados antes do commit. Use `init` para criar apenas o marcador e a pasta de memória.
 
 Sem instalação global, use `node /caminho/absoluto/cortex.mjs` no lugar de `mem-cortex`.
+
+### Compartilhar um projeto local entre aplicativos
+
+Execute uma vez na raiz de um projeto de confiança. Omita `--write` para permitir apenas leitura.
+
+```sh
+mem-cortex bootstrap --client all --write
+```
+
+Copie as seções correspondentes. Preserve os demais servidores e substitua a entrada anterior se o nome for igual. Para obter um único formato, troque `all` pelo nome do cliente indicado abaixo.
+
+| Aplicativo | Onde usar a configuração |
+| --- | --- |
+| Claude Desktop (`claude-desktop`) | Em Settings → Developer → Edit Config, acrescente o servidor em `mcpServers` no arquivo `claude_desktop_config.json`. |
+| [Google Antigravity](https://antigravity.google/docs/mcp) (`antigravity`) | Abra o arquivo de configuração em MCP Servers e acrescente a mesma entrada JSON em `mcpServers` no `mcp_config.json`. Cursor e LM Studio usam o mesmo formato. |
+| [Codex e ChatGPT Desktop](https://developers.openai.com/codex/mcp/) (`codex`, `chatgpt-desktop`) | Adicione o bloco TOML uma vez em `~/.codex/config.toml` no ambiente local do Codex compartilhado pelos dois. Use uma conversa local. O chat na web não inicia esse processo. |
+| Claude Code (`claude-code`) | Execute o comando gerado na mesma pasta do projeto. Confira a conexão com `claude mcp list`. |
+
+Reinicie os aplicativos. Peça a cada um que chame `cortex_resume` e compare `project.id` e `project.path`. Com gravação habilitada, peça a um deles que registre uma entrega de teste usando a `base` recebida e a outro que retome o trabalho. Se a base mudar, reveja a entrega mais recente antes de tentar novamente. Se o aplicativo não oferecer MCP local, revise a saída de `mem-cortex resume` e compartilhe manualmente só o necessário. Os modelos conectados podem receber o que consultam. Mantenha essas configurações locais fora do Git.
 
 ## Entregar o trabalho
 

@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bootstrap } from './lib/bootstrap.mjs'
+import { bootstrap, CLIENTS } from './lib/bootstrap.mjs'
 import { fit } from './lib/budget.mjs'
 import { exportTo, importFrom, sync } from './lib/bundle.mjs'
 import { importChats } from './lib/chats.mjs'
@@ -22,7 +22,7 @@ import { accept } from './lib/trust.mjs'
 const commands = {
   init: { usage: 'init [--agents] [--refresh] [--new-identity] [--scope global|org:NAME]', flags: ['agents', 'refresh', 'new-identity'], rootless: true,
     run: (_, __, { scope, ...rest }) => init({ scope, ...only(rest, ['agents', 'refresh', 'new-identity']) }) },
-  bootstrap: { usage: 'bootstrap [--write] [--client claude-desktop|cursor|lm-studio|codex|claude-code]', flags: ['write'], rootless: true,
+  bootstrap: { usage: `bootstrap [--write] [--client ${CLIENTS.join('|')}]`, flags: ['write'], rootless: true,
     run: (_, __, rest) => bootstrap(fs.realpathSync(fileURLToPath(import.meta.url)), only(rest, ['write', 'client'])) },
   discover: { usage: 'discover', rootless: true, run(_, __, options) {
     only(options, [])
